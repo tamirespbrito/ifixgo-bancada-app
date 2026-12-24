@@ -43,7 +43,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --windowed --name "iFix Go Bancada" \
             --icon build/icone.icns \
-            --osx-bundle-identifier br.com.ifixgo.bancada \
+            --osx-bundle-identifier br.com.ifixgo.analisador \
             --add-data "app/offline.html:." \
             --collect-all pymobiledevice3 --collect-all webview \
             --paths app app/main.py
