@@ -58,7 +58,7 @@ input,select,textarea{border-radius:10px!important;font-family:var(--font)!impor
 .cli{border-left:0!important}
 .ev .topo{flex-direction:row-reverse;justify-content:space-between;align-items:center!important}
 .ev .anel{width:92px!important;height:92px!important}
-.ev .anel i{font-size:20px!important;font-weight:700!important}
+.ev .anel i{font-size:21px!important;font-weight:700!important;color:var(--ink)!important}
 .ev .topo div b{font-size:22px!important;font-weight:700!important;margin-bottom:4px}
 .ev .topo div small.rot{display:block;font-size:13px;color:var(--muted);margin-bottom:2px}
 .ev ul{gap:0!important}
@@ -84,9 +84,15 @@ src = troca(src, 'ADM ? "você vê todas as OS da oficina" : "escolha por onde c
             '"escolha por onde começar");')
 # 3) scripts do site que não existem no programa
 src = troca(src, "function relAplica(r, diz){", "window.relAplica = relAplica;   /* o programa manda o aparelho lido no cabo */\nfunction relAplica(r, diz){")
+# anel da evidência igual ao da bateria: traço grosso, fundo cinza claro e o número em %
+src = troca(src, "var R = 38, cir = 2 * Math.PI * R;", "var R = 34, cir = 2 * Math.PI * R;")
+src = troca(src, "'<circle cx=\"42\" cy=\"42\" r=\"'+R+'\" fill=\"none\" stroke=\"#E4E4E4\" stroke-width=\"4\"/>'",
+            "'<circle cx=\"42\" cy=\"42\" r=\"'+R+'\" fill=\"none\" stroke=\"#E2E2E6\" stroke-width=\"9\"/>'")
+src = troca(src, "stroke=\"'+fx[1]+'\" stroke-width=\"4\" stroke-linecap=\"round\"",
+            "stroke=\"'+fx[1]+'\" stroke-width=\"9\" stroke-linecap=\"round\"")
 # saúde da análise: rótulo, título colorido e o anel à direita, como o cartão da bateria
 src = troca(src, "'<i>'+n+'<small>de 100</small></i></div><div><b>'+fx[2]+'</b><span>'",
-            "'<i>'+n+'<small>de 100</small></i></div><div><small class=\"rot\">Evidência da análise</small><b style=\"color:'+fx[1]+'\">'+fx[2]+'</b><span>'")
+            "'<i>'+n+'%</i></div><div><small class=\"rot\">Evidência da análise</small><b style=\"color:'+fx[1]+'\">'+fx[2]+'</b><span>'")
 src = troca(src, "'<span class=\"tg lv-'+topo.lv+'\">'+L[topo.lv]+' · direção principal</span><h2>'",
             "'<span class=\"tg\">Direção principal</span><h2 class=\"lv-'+topo.lv+'\">'")
 src = src.replace("Se a OS foi encontrada, o modelo e a queixa já vêm preenchidos.", "Com o aparelho no cabo, o modelo e a bateria já vêm preenchidos.")
