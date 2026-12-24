@@ -62,6 +62,19 @@ pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;max
 .tlin .x{border:1px solid var(--grey2);background:#fff;border-radius:10px;height:38px;cursor:pointer;font-size:18px}
 .tver{grid-column:1/-1;font-size:13px;margin:-2px 0 4px}
 .graf{width:100%;height:120px;display:block;margin-top:8px;background:#fff;border:1px solid var(--grey2);border-radius:12px}
+.mon{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+.canal{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid var(--grey2);border-left:4px solid;border-radius:12px;padding:10px 12px}
+.canal small{display:block}.canal b{font-size:20px;font-variant-numeric:tabular-nums}
+.vis{border:0;background:none;color:var(--ok);font-weight:600;font-size:12px;cursor:pointer}.vis.off{color:#999}
+.dsp{display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px;cursor:pointer}.dsp input{margin-top:3px;width:16px;height:16px;accent-color:var(--brand)}
+.ev{font-size:14px;padding:6px 0;border-bottom:1px solid var(--grey2)}.ev b{color:var(--bad);margin-right:6px}
+.tip{position:absolute;background:#fff;border:1px solid var(--grey2);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.12);pointer-events:none;min-width:200px;z-index:2}
+.modal{position:fixed;inset:0;background:rgba(15,13,22,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.mcx{background:#fff;border-radius:18px;width:min(620px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.mtop{padding:18px 20px 8px}.mcorpo{padding:4px 20px 14px;overflow:auto}
+.bsec{background:var(--grey);border-radius:14px;padding:12px 16px;margin-top:10px}.bt{font-weight:700;letter-spacing:.06em}
+.bl{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--grey2)}.bl:last-child{border-bottom:0}.bl b{text-align:right}
+@media(max-width:1100px){.mon{grid-template-columns:1fr}}
 @media(max-width:980px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:980px){.g{grid-template-columns:1fr}}
 @media(max-width:760px){.lay{grid-template-columns:1fr}aside{border-right:0}.meio{grid-template-columns:1fr}.fone{margin:0 auto}}
@@ -354,7 +367,7 @@ function telaAp(){
       <table>${L.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join("")}
       <tr><td>Ativação</td><td class="${ativ==="Ativado"?"ok":"mau"}">${esc(ativ)}</td></tr><tr><td>Buscar iPhone</td><td class="${busc==="Desativado"?"ok":"wa"}">${esc(busc)}</td></tr></table></div>
     <div style="display:flex;flex-direction:column;gap:12px">
-      <div class="box ring"><div><small>Saúde da bateria</small><br><b class="${sau!=null&&sau>=80?"ok":"wa"}" style="font-size:22px">${estB}</b><br><small>Ciclos: ${b.ciclos??"—"}${b.capacidade_atual_mah&&b.capacidade_projeto_mah?" · "+b.capacidade_atual_mah+"/"+b.capacidade_projeto_mah+" mAh":""}${b.temperatura_c?" · "+pct(b.temperatura_c)+" °C":""}</small></div>${anel(sau,corB,sau==null?"—":pct(sau)+"%")}</div>
+      <div class="box ring"><div><small>Saúde da bateria</small><br><b class="${sau!=null&&sau>=80?"ok":"wa"}" style="font-size:22px">${estB}</b><br><button class="btn gh" style="padding:5px 10px;font-size:12px;margin:6px 0 4px" data-ac="batdet">Ver detalhes</button><br><small>Ciclos: ${b.ciclos??"—"}${b.capacidade_atual_mah&&b.capacidade_projeto_mah?" · "+b.capacidade_atual_mah+"/"+b.capacidade_projeto_mah+" mAh":""}${b.temperatura_c?" · "+pct(b.temperatura_c)+" °C":""}</small></div>${anel(sau,corB,sau==null?"—":pct(sau)+"%")}</div>
       ${capa?`<div class="box ring"><div><small>Armazenamento</small><br><b>${usado!=null?"Usado "+gb(usado)+" · livre "+gb(livre):capa}</b>${a.armazenamento_liberavel?`<br><small>+ ${gb(a.armazenamento_liberavel)} que o iPhone pode liberar sozinho</small>`:""}</div>${anel(pUso,"#3b82f6",capa)}</div>`:""}
       <div class="box res">${res.map(x=>`<div><span>${esc(x[0])}</span><b class="${x[2]}">${esc(x[1])}</b></div>`).join("")}</div>
     </div></div>
@@ -400,15 +413,40 @@ function telaPn(){
 }
 
 /* ---------------- Ao vivo: energia do aparelho (Analisador USB e Análise térmica) ---------------- */
-const VIVO={hist:[],ult:null,erro:null,ocupado:false};
+const VIVO={hist:[],ult:null,erro:null,ocupado:false,pausado:false,janela:60,eventos:[],perdido:false,
+  disp:{zero:true,conexao:true,carregador:true,quente:true},
+  ver:{c:true,v:true,t:true,w:true}};
+const CANAIS=[["c","Corrente","#3b82f6","mA",x=>x.corrente_ma],["v","Tensão da bateria","#16a34a","V",x=>x.tensao_mv!=null?x.tensao_mv/1000:null],
+  ["t","Temperatura","#d97706","°C",x=>x.temperatura_c],["w","Carregador","#9333ea","W",x=>x.carregador&&x.carregador.watts!=null?x.carregador.watts:(x.no_carregador===false?0:null)]];
+function evento(msg){
+  VIVO.eventos.unshift({t:Date.now(),msg}); if(VIVO.eventos.length>200) VIVO.eventos.pop();
+  chama("avisar");                       /* traz a janela para a frente */
+}
+function confereDisparos(a,b){
+  if(!a||!b) return;
+  if(VIVO.disp.zero&&a.carregando&&(a.corrente_ma||0)>50&&(b.corrente_ma==null||b.corrente_ma<=0)) evento("A corrente caiu a 0 mA: estava carregando e deixou de entrar corrente.");
+  const wa=a.carregador&&a.carregador.watts, wb=b.carregador&&b.carregador.watts;
+  if(VIVO.disp.carregador){
+    if(a.no_carregador!==b.no_carregador) evento(b.no_carregador?"Carregador conectado"+(wb?" ("+wb+" W)":"")+".":"Carregador desconectado.");
+    else if(wa!=null&&wb!=null&&wa!==wb) evento("O carregador mudou de "+wa+" W para "+wb+" W.");
+  }
+  if(VIVO.disp.quente&&b.temperatura_c!=null&&b.temperatura_c>=40&&!(a.temperatura_c>=40)) evento("A bateria passou de 40 °C ("+pct(b.temperatura_c)+" °C): o iOS pode reduzir ou pausar a carga.");
+}
 setInterval(()=>{
-  if(!temApi()||ST.st!=="lido"||!ST.serial||VIVO.ocupado) return;
-  if(ST.aba!=="usb"&&ST.aba!=="term") return;
+  if(!temApi()||!ST.serial||VIVO.ocupado||VIVO.pausado) return;
+  if(ST.st!=="lido"&&!VIVO.perdido) return;
   VIVO.ocupado=true;
   chama("carga",ST.serial).then(r=>{
     VIVO.ocupado=false;
-    if(r.ok){ VIVO.ult=r.dados; VIVO.erro=null; VIVO.hist.push(r.dados); if(VIVO.hist.length>90) VIVO.hist.shift(); }
-    else VIVO.erro=r.msg;
+    if(r.ok){
+      const ant=VIVO.ult; VIVO.ult=r.dados; VIVO.erro=null;
+      if(VIVO.perdido){ VIVO.perdido=false; if(VIVO.disp.conexao) evento("A conexão com o aparelho voltou."); }
+      confereDisparos(ant,r.dados);
+      VIVO.hist.push(r.dados); if(VIVO.hist.length>1900) VIVO.hist.shift();
+    } else {
+      VIVO.erro=r.msg;
+      if(!VIVO.perdido&&VIVO.hist.length){ VIVO.perdido=true; if(VIVO.disp.conexao) evento("A conexão com o aparelho caiu: reinício, cabo ou conector."); VIVO.hist.push({quando:Date.now()/1000,perda:true}); }
+    }
     atualizaVivo();
   });
 },2000);
@@ -420,26 +458,74 @@ function grafico(pts,cor,un){
   return `<div style="position:relative"><svg class="graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${cor}" stroke-width="2.4" vector-effect="non-scaling-stroke"/></svg><small style="position:absolute;right:10px;top:4px">${esc(Math.round(mx)+" "+un)}</small><small style="position:absolute;right:10px;bottom:2px">${esc(Math.round(mn)+" "+un)}</small></div>`;
 }
 function kpi(rot,val,sub){ return `<div class="kpi"><small>${esc(rot)}</small><b>${esc(val)}</b>${sub?`<br><small>${esc(sub)}</small>`:""}</div>`; }
+function fmtV(k,v){ if(v==null) return "—"; if(k==="c") return Math.round(v).toLocaleString("pt-BR")+" mA"; if(k==="v") return v.toFixed(3).replace(".",",")+" V"; if(k==="t") return pct(+v.toFixed(1))+" °C"; return v+" W"; }
+function visiveis(){ const agora=Date.now()/1000, ini=agora-VIVO.janela; return VIVO.hist.filter(x=>x.quando>=ini); }
+function monResumo(){
+  const pts=visiveis().filter(x=>!x.perda); if(!pts.length) return "Coletando…";
+  return CANAIS.map(([k,n,,un,f])=>{ const v=pts.map(f).filter(x=>x!=null); if(!v.length) return n+(k==="t"?": este aparelho não informa pelo cabo":": —");
+    const a=Math.min(...v),b=Math.max(...v); return n+": "+(a===b?fmtV(k,a):fmtV(k,a)+" – "+fmtV(k,b)); }).join(" · ");
+}
+function monGraf(){
+  const W=900,H=300,pl=10,pr=10,pt=12,pb=26, agora=Date.now()/1000, ini=agora-VIVO.janela, pts=visiveis();
+  const X=t=>pl+(W-pl-pr)*(t-ini)/VIVO.janela;
+  let g=`<svg id="monSvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:300px;display:block">`;
+  for(let k=0;k<=5;k++){ const x=pl+(W-pl-pr)*k/5; g+=`<line x1="${x}" y1="${pt}" x2="${x}" y2="${H-pb}" stroke="#ececf0"/>`; }
+  for(let k=0;k<=4;k++){ const y=pt+(H-pt-pb)*k/4; g+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="#ececf0"/>`; }
+  CANAIS.forEach(([k,,cor,,f])=>{ if(!VIVO.ver[k]) return;
+    const v=pts.map(x=>x.perda?null:f(x)); const nn=v.filter(x=>x!=null); if(!nn.length) return;
+    let mn=Math.min(...nn),mx=Math.max(...nn); if(mx-mn<1e-6){ mx+=Math.abs(mx)*.05+1; mn-=Math.abs(mn)*.05+1; }
+    let d="",abre=false;
+    pts.forEach((x,i)=>{ const y=v[i]; if(y==null){ abre=false; return; } const yy=pt+(H-pt-pb)*(1-(y-mn)/(mx-mn)); d+=(abre?"L":"M")+X(x.quando).toFixed(1)+" "+yy.toFixed(1); abre=true; });
+    g+=`<path d="${d}" fill="none" stroke="${cor}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+  });
+  VIVO.eventos.forEach(e=>{ const t=e.t/1000; if(t<ini) return; const x=X(t); g+=`<line x1="${x}" y1="${pt}" x2="${x}" y2="${H-pb}" stroke="#D21F52" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`; });
+  g+=`<line id="monCur" x1="0" y1="${pt}" x2="0" y2="${H-pb}" stroke="#888" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>`;
+  const marcas=[0,1,2,3,4,5].map(k=>{ const s=Math.round(VIVO.janela*k/5); return VIVO.janela>=3600?Math.round(s/60)+" min":String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); });
+  return g+`<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:-22px;padding:0 6px">${marcas.map(m=>`<span>${m}</span>`).join("")}</div>`;
+}
+function monCanais(){
+  const u=VIVO.ult||{};
+  return CANAIS.map(([k,n,cor,,f])=>`<div class="canal" style="border-left-color:${cor}"><div><small>${n}</small><b>${k==="t"&&f(u)==null&&VIVO.ult?"—":fmtV(k,f(u))}</b></div><button class="vis${VIVO.ver[k]?"":" off"}" data-ver="${k}">${VIVO.ver[k]?"Visível":"Oculto"}</button></div>`).join("");
+}
+function monEventos(){
+  if(!VIVO.eventos.length) return '<p class="nota" style="margin:0">Ainda não há eventos. Eles aparecem aqui e na linha vermelha do gráfico quando um disparador acontece.</p>';
+  return VIVO.eventos.slice(0,30).map(e=>`<div class="ev"><b>${new Date(e.t).toLocaleTimeString("pt-BR")}</b> ${esc(e.msg)}</div>`).join("");
+}
+function vivoDicas(){
+  const c=VIVO.ult; if(!c) return "";
+  const ad=c.carregador||{}, ma=c.corrente_ma, d=[];
+  if(!c.no_carregador) d.push(["mau","Nenhuma fonte detectada","O aparelho não vê energia entrando pelo cabo. Teste outro cabo e outra porta/carregador; persistindo, conector de carga (limpeza e flex) e linha de entrada."]);
+  else if(!c.carregando&&!c.cheia&&(c.porcentagem??0)<95) d.push(["wa","Conectado, mas não está carregando","Pode ser o Carregamento Otimizado ou temperatura alta. Se a bateria estiver fria e a porcentagem baixa, investigue CI de carga e comunicação da bateria."]);
+  if(c.carregando&&ma!=null&&ma<300&&(c.porcentagem??0)<80) d.push(["wa","Corrente de carga baixa",`Entrando só ${ma} mA. Teste um carregador de 20 W e outro cabo. Ligado no Mac, a porta USB limita a corrente.`]);
+  if(ad.watts!=null&&ad.watts<=5&&c.no_carregador) d.push(["wa","Fonte fraca",`A fonte se apresentou com ${ad.watts} W. Para medir carga rápida, use um carregador USB-C PD de 20 W ou mais.`]);
+  if(!d.length&&c.carregando) d.push(["ok","Carga normal",`Entrando ${ma} mA na bateria.`]);
+  return d.map(x=>`<div class="ach ${x[0]==="ok"?"ok":x[0]==="wa"?"b":""}"><b>${esc(x[1])}</b><p style="margin:4px 0 0">${esc(x[2])}</p></div>`).join("");
+}
 function vivoUsbHtml(){
-  if(!temApi()) return '<p class="nota">A leitura ao vivo funciona com o aparelho ligado no cabo.</p>';
-  if(ST.st!=="lido") return '<p class="nota">Ligue o aparelho no cabo e espere a leitura em “Aparelho e bateria”.</p>';
-  const c=VIVO.ult; if(!c) return '<p class="nota">'+(VIVO.erro?esc(VIVO.erro):"Lendo a energia do aparelho…")+'</p>';
-  const ma=c.corrente_ma, v=c.tensao_mv!=null?c.tensao_mv/1000:null, w=(ma!=null&&v!=null)?Math.abs(ma)/1000*v:null;
-  const ad=c.carregador||{};
-  const est=c.cheia?"Carga completa":c.carregando?"Carregando":c.no_carregador?"Conectado, sem carregar":"Na bateria";
-  const dicas=[];
-  if(!c.no_carregador) dicas.push(["mau","Nenhuma fonte detectada","O aparelho não vê energia entrando pelo cabo. Teste outro cabo e outra porta/carregador; persistindo, conector de carga (limpeza e flex) e linha de entrada."]);
-  else if(!c.carregando&&!c.cheia&&(c.porcentagem??0)<95) dicas.push(["wa","Conectado, mas não está carregando","Pode ser o Carregamento Otimizado ou temperatura alta. Se a bateria estiver fria e a porcentagem baixa, investigue CI de carga e comunicação da bateria."]);
-  if(c.carregando&&ma!=null&&ma<300&&(c.porcentagem??0)<80) dicas.push(["wa","Corrente de carga baixa",`Entrando só ${ma} mA. Teste um carregador de 20 W e outro cabo. Ligado no Mac, a porta USB limita a corrente.`]);
-  if(c.temperatura_c!=null&&c.temperatura_c>=40) dicas.push(["wa","Bateria quente",`${pct(c.temperatura_c)} °C: acima de ~40 °C o iOS reduz ou pausa a carga.`]);
-  if(ad.watts!=null&&ad.watts<=5&&c.no_carregador) dicas.push(["wa","Fonte fraca",`A fonte se apresentou com ${ad.watts} W. Para medir carga rápida, use um carregador USB-C PD de 20 W ou mais.`]);
-  if(!dicas.length&&c.carregando) dicas.push(["ok","Carga normal",`Entrando ${ma} mA na bateria${w?" (~"+w.toFixed(1).replace(".",",")+" W)":""}.`]);
-  return `<div class="kpis">${kpi("Estado",est,c.porcentagem!=null?c.porcentagem+"% de carga":"")}
-     ${kpi("Corrente na bateria",ma!=null?ma+" mA":"—",ma!=null?(ma<0?"descarregando":"entrando"):"")}
-     ${kpi("Tensão da bateria",v!=null?v.toFixed(2).replace(".",",")+" V":"—",w?"~"+w.toFixed(1).replace(".",",")+" W":"")}
-     ${kpi("Fonte",ad.watts!=null?ad.watts+" W":(c.no_carregador?"conectada":"—"),[ad.nome,ad.fabricante,ad.sem_fio?"sem fio":""].filter(Boolean).join(" · "))}</div>
-   <small style="display:block;margin-top:10px">Corrente na bateria (últimos 3 min)</small>${grafico(VIVO.hist.map(x=>x.corrente_ma),"#621FF2","mA")}
-   ${dicas.map(d=>`<div class="ach ${d[0]==="ok"?"ok":d[0]==="wa"?"b":""}"><b>${esc(d[1])}</b><p style="margin:4px 0 0">${esc(d[2])}</p></div>`).join("")}`;
+  if(!temApi()) return '<p class="nota">O monitor funciona com o aparelho ligado no cabo.</p>';
+  if(ST.st!=="lido"&&!VIVO.hist.length) return '<p class="nota">Ligue o aparelho no cabo e espere a leitura em “Aparelho e bateria”.</p>';
+  const jan=[[60,"1 min"],[600,"10 min"],[3600,"1 h"]];
+  return `<div class="mon"><div>
+     <div class="acoes"><button class="btn gh" data-mon="pausa">${VIVO.pausado?"Continuar":"Pausar"}</button>
+       ${jan.map(([s,l])=>`<button class="btn ${VIVO.janela===s?"":"gh"}" data-jan="${s}">${l}</button>`).join("")}
+       <button class="btn gh" data-mon="limpa">Limpar gráfico</button><button class="btn gh" data-mon="copia">Copiar dados</button>
+       <button class="btn gh" data-ac="batdet">Detalhes da bateria</button></div>
+     <div class="box" id="monBox" style="position:relative;background:#fff;border:1px solid var(--grey2);margin-top:10px;padding:12px">
+       <small id="monResumo" style="display:block;margin-bottom:6px">${esc(monResumo())}</small>
+       <div id="monGraf" style="position:relative">${monGraf()}</div>
+       <div id="monTip" class="tip" hidden></div>
+       <small style="display:block;margin-top:6px">Passe o mouse no gráfico para ver os valores de cada momento. Cada canal usa a própria escala.</small></div>
+     <div class="box" style="margin-top:10px"><b style="font-size:13px;letter-spacing:.05em;color:var(--muted)">EVENTOS DESTA SESSÃO</b><div id="monEventos" style="margin-top:8px">${monEventos()}</div></div>
+     <div id="vivoDicas">${vivoDicas()}</div>
+   </div><div>
+     <b style="font-size:13px;letter-spacing:.05em;color:var(--muted)">CANAIS · AGORA</b>
+     <div id="monCanais" style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${monCanais()}</div>
+     <div class="box" style="margin-top:10px;background:#fff;border:1px solid var(--grey2)"><b style="font-size:13px;letter-spacing:.05em;color:var(--muted)">DISPARADORES</b>
+       ${[["zero","A corrente cai a 0 mA","Estava carregando e deixa de entrar corrente"],["conexao","Cai a conexão com o aparelho","Reinício, cabo ou conector: marca o momento"],["carregador","O carregador muda","Conecta, desconecta ou muda a potência"],["quente","A bateria passa de 40 °C","O iOS pode reduzir ou pausar a carga"]]
+        .map(([k,t,d])=>`<label class="dsp"><input type="checkbox" data-disp="${k}" ${VIVO.disp[k]?"checked":""}><span><b>${t}</b><br><small>${d}</small></span></label>`).join("")}
+       <small style="display:block;margin-top:8px">Quando um disparador acontece, a janela do programa vem para a frente para avisar.</small></div>
+     <small style="display:block;margin-top:10px">O aparelho não informa pelo cabo as linhas de dados, o terra nem as tensões da placa. Para isso, meça com o multímetro ou o osciloscópio.</small>
+   </div></div>`;
 }
 /* ---- testador USB: as mesmas regras da bancada ---- */
 const USBF={vbus:"",a:"",cc1:"",cc2:"",dp:"",vbat:"",pct:"",pc:"",indu:""};
@@ -472,7 +558,7 @@ function usbResHtml(){
 function telaUsb(){
   const sel=(k,rot)=>`<label>${rot}<select data-usb="${k}"><option value="">—</option><option value="sim"${USBF[k]==="sim"?" selected":""}>sim</option><option value="nao"${USBF[k]==="nao"?" selected":""}>não</option></select></label>`;
   const inp=(k,rot,ph)=>`<label>${rot}<input data-usb="${k}" inputmode="decimal" placeholder="${ph}" value="${esc(USBF[k])}"></label>`;
-  return `<div class="box"><b style="font-size:17px">Ao vivo, pelo cabo</b><p style="margin:4px 0 0">O que o próprio aparelho informa sobre a energia, a cada 2 segundos.</p><div id="vivoUsb" style="margin-top:10px">${vivoUsbHtml()}</div></div>
+  return `<div class="box" style="background:none;padding:0"><b style="font-size:17px">Monitor ao vivo</b><p style="margin:4px 0 10px">O que o aparelho informa pelo cabo, lido a cada 2 segundos.</p><div id="vivoUsb">${vivoUsbHtml()}</div></div>
    <div class="box" style="margin-top:12px"><b style="font-size:17px">Testador USB</b><p style="margin:4px 0 10px">Leituras do amperímetro USB e da bateria, com as mesmas regras da bancada.</p>
    <div class="acoes" style="margin-bottom:12px"><button class="btn" data-ac="usbfoto">Ler foto do testador</button><small>Abre o Analisador USB do diagnóstico completo, que lê a foto do visor e preenche os campos.</small></div>
    <div class="form">${inp("vbus","VBUS (V)","5,1")}${inp("a","Corrente no cabo (A)","0,85")}${inp("vbat","Tensão da célula (V)","3,85")}
@@ -517,8 +603,73 @@ function telaTerm(){
      <li>Componente que esquenta com a fonte travando em consumo fixo é candidato direto a curto.</li>
      <li>Nada esquentou? Isso também é informação: anote um componente com a temperatura do ambiente.</li></ul></div>`;
 }
+
+/* ---- janela de detalhes da bateria ---- */
+function batCorpo(){
+  const r=ST.rel||{}, a=r.aparelho||{}, b=r.bateria||{}, c=VIVO.ult||{};
+  const proj=c.capacidade_projeto_mah||b.capacidade_projeto_mah, max=c.capacidade_max_mah||b.capacidade_atual_mah, comp=c.carga_completa_mah;
+  const sau=(proj&&max)?Math.round(max/proj*1000)/10:b.saude_pct;
+  const est=sau==null?"—":sau>=80?"Boa":"Manutenção";
+  const ciclos=c.ciclos??b.ciclos, perc=c.porcentagem??b.porcentagem;
+  const atual=c.carga_atual_mah;
+  const mah=n=>n==null?"—":Math.round(n).toLocaleString("pt-BR")+" mAh";
+  const lin=(k,v,cl)=>`<div class="bl"><span>${k}</span><b class="${cl||""}">${v}</b></div>`;
+  const cor=c.corrente_ma;
+  return `<div class="bsec"><small class="bt">SAÚDE</small>${lin("Saúde",sau==null?"—":pct(sau)+" %",sau!=null&&sau>=80?"ok":"wa")}${lin("Estado",est,sau!=null&&sau>=80?"ok":"wa")}${lin("Ciclos de carga",ciclos??"—")}
+      ${lin("Peça","Confira em Ajustes › Geral › Sobre › Peças e Histórico de Serviço")}</div>
+    <div class="bsec"><small class="bt">CAPACIDADE</small>${lin("Capacidade de projeto",mah(proj))}${lin("Capacidade máxima atual",mah(max))}${comp&&comp!==max?lin("Carga completa medida",mah(comp)):""}
+      ${lin("Capacidade perdida",(proj&&max)?Math.round(proj-max).toLocaleString("pt-BR")+" mAh":"—")}${lin("Carga atual",(perc!=null?perc+" %":"—")+(atual?" · "+mah(atual):""))}</div>
+    <div class="bsec"><small class="bt">ESTADO AGORA</small>${lin("Carregando",c.carregando==null?(b.carregando?"Sim":"Não"):(c.carregando?"Sim":"Não"),c.carregando?"ok":"")}
+      ${lin("Corrente",cor==null?"—":Math.abs(cor).toLocaleString("pt-BR")+" mA "+(cor>=0?"entrando":"saindo"))}${lin("Tensão",c.tensao_mv?(c.tensao_mv/1000).toFixed(2).replace(".",",")+" V":"—")}
+      ${c.tensao_partida_mv?lin("Tensão na partida",(c.tensao_partida_mv/1000).toFixed(2).replace(".",",")+" V"):""}${lin("Temperatura",c.temperatura_c!=null?pct(c.temperatura_c)+" °C":(b.temperatura_c!=null?pct(b.temperatura_c)+" °C":"este aparelho não informa"))}</div>`;
+}
+function abreBat(){
+  const a=(ST.rel&&ST.rel.aparelho)||{};
+  const d=document.createElement("div"); d.id="batModal"; d.className="modal";
+  d.innerHTML=`<div class="mcx"><div class="mtop"><div><b style="font-size:24px">Bateria</b><br><small>${esc(nomeDe(a.identificador))}${a.ios?" · iOS "+esc(a.ios)+(a.build?" ("+esc(a.build)+")":""):""}</small></div></div>
+    <div id="batCorpo" class="mcorpo">${batCorpo()}</div>
+    <div class="acoes" style="justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--grey2)"><button class="btn gh" data-bat="atu">Atualizar</button><button class="btn gh" data-bat="cop">Copiar</button><button class="btn" data-bat="fec">Fechar</button></div></div>`;
+  document.body.appendChild(d);
+}
+function copia(t){
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t); return; } }catch(e){}
+  const x=document.createElement("textarea"); x.value=t; document.body.appendChild(x); x.select(); try{ document.execCommand("copy"); }catch(e){} x.remove();
+}
+document.addEventListener("click",e=>{
+  const bt=e.target.closest("[data-bat]");
+  if(bt){ const k=bt.dataset.bat;
+    if(k==="fec"){ $("batModal").remove(); }
+    else if(k==="atu"&&ST.serial){ chama("carga",ST.serial).then(r=>{ if(r.ok){ VIVO.ult=r.dados; $("batCorpo").innerHTML=batCorpo(); } }); }
+    else if(k==="cop"){ copia($("batCorpo").innerText.replace(/\n{2,}/g,"\n")); bt.textContent="Copiado"; }
+    return; }
+  if(e.target.id==="batModal"){ e.target.remove(); return; }
+  if(e.target.closest('[data-ac="batdet"]')){ if(!$("batModal")) abreBat(); return; }
+  const j=e.target.closest("[data-jan]"); if(j){ VIVO.janela=+j.dataset.jan; $("vivoUsb").innerHTML=vivoUsbHtml(); return; }
+  const v=e.target.closest("[data-ver]"); if(v){ VIVO.ver[v.dataset.ver]=!VIVO.ver[v.dataset.ver]; atualizaVivo(); return; }
+  const m=e.target.closest("[data-mon]");
+  if(m){ const k=m.dataset.mon;
+    if(k==="pausa"){ VIVO.pausado=!VIVO.pausado; $("vivoUsb").innerHTML=vivoUsbHtml(); }
+    else if(k==="limpa"){ VIVO.hist=[]; VIVO.eventos=[]; atualizaVivo(); }
+    else if(k==="copia"){ copia("hora;corrente_mA;tensao_V;temperatura_C;carregador_W;porcentagem\n"+VIVO.hist.filter(x=>!x.perda).map(x=>[new Date(x.quando*1000).toLocaleTimeString("pt-BR"),x.corrente_ma??"",x.tensao_mv!=null?(x.tensao_mv/1000).toFixed(3):"",x.temperatura_c??"",x.carregador&&x.carregador.watts!=null?x.carregador.watts:"",x.porcentagem??""].join(";")).join("\n")); m.textContent="Copiado"; setTimeout(()=>{ m.textContent="Copiar dados"; },1500); }
+  }
+});
+document.addEventListener("change",e=>{ const k=e.target.dataset&&e.target.dataset.disp; if(k) VIVO.disp[k]=e.target.checked; });
+document.addEventListener("mousemove",e=>{
+  const svg=e.target.closest&&e.target.closest("#monSvg"); const tip=$("monTip");
+  if(!svg||!tip){ if(tip) tip.hidden=true; const c=$("monCur"); if(c) c.setAttribute("visibility","hidden"); return; }
+  const r=svg.getBoundingClientRect(), fx=(e.clientX-r.left)/r.width, W=900,pl=10,pr=10;
+  const ini=Date.now()/1000-VIVO.janela, t=ini+VIVO.janela*((fx*W-pl)/(W-pl-pr));
+  const pts=visiveis().filter(x=>!x.perda); if(!pts.length) return;
+  let mel=pts[0]; for(const x of pts) if(Math.abs(x.quando-t)<Math.abs(mel.quando-t)) mel=x;
+  const x=pl+(W-pl-pr)*(mel.quando-ini)/VIVO.janela; const c=$("monCur"); c.setAttribute("x1",x); c.setAttribute("x2",x); c.setAttribute("visibility","visible");
+  const seg=Math.max(0,Math.round(mel.quando-ini));
+  tip.innerHTML=`<b>Cursor · ${new Date(mel.quando*1000).toLocaleTimeString("pt-BR")}</b>`+CANAIS.map(([k,n,cor,,f])=>`<div style="color:${cor}">${n}: ${fmtV(k,f(mel))}</div>`).join("");
+  const box=$("monBox").getBoundingClientRect(); tip.style.left=Math.min(box.width-220,Math.max(0,e.clientX-box.left+14))+"px"; tip.style.top=(e.clientY-box.top+10)+"px"; tip.hidden=false;
+});
 function atualizaVivo(){
-  const u=$("vivoUsb"); if(u) u.innerHTML=vivoUsbHtml();
+  if($("monGraf")){ $("monGraf").innerHTML=monGraf(); $("monResumo").textContent=monResumo(); $("monCanais").innerHTML=monCanais(); $("monEventos").innerHTML=monEventos(); $("vivoDicas").innerHTML=vivoDicas(); }
+  else { const u=$("vivoUsb"); if(u) u.innerHTML=vivoUsbHtml(); }
+  if($("batModal")) $("batCorpo").innerHTML=batCorpo();
   const t=$("vivoTerm"); if(t) t.innerHTML=vivoTermHtml();
 }
 document.addEventListener("input",e=>{

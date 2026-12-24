@@ -220,6 +220,13 @@ async def le_carga(serial=None):
         "temperatura_c": round(temp / 100, 1) if temp else None,
         "carga_corrente_ma": _num(bd, "ChargingCurrent") or _num(io, "ChargingCurrent"),
         "carga_tensao_mv": _num(bd, "ChargingVoltage") or _num(io, "ChargingVoltage"),
+        # capacidades em mAh, para a janela de detalhes da bateria
+        "capacidade_projeto_mah": _num(io, "DesignCapacity") or _num(bd, "DesignCapacity"),
+        "capacidade_max_mah": _num(io, "AppleRawMaxCapacity", "NominalChargeCapacity") or _num(bd, "MaximumCapacity", "NominalChargeCapacity"),
+        "carga_completa_mah": _num(io, "NominalChargeCapacity", "FullChargeCapacity") or _num(bd, "MaximumFCC", "FullChargeCapacity"),
+        "carga_atual_mah": _num(io, "AppleRawCurrentCapacity") or _num(bd, "RawCurrentCapacity"),
+        "ciclos": _num(io, "CycleCount") or _num(bd, "CycleCount"),
+        "tensao_partida_mv": _num(bd, "StartupVoltage", "BootVoltage") or _num(io, "BootVoltage"),
         "carregador": {
             "watts": _num(ad, "Watts"),
             "tensao_mv": _num(ad, "AdapterVoltage", "Voltage"),

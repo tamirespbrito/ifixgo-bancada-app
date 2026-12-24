@@ -20,7 +20,7 @@ import webview
 
 import leitor
 
-VERSAO = "1.3.0"
+VERSAO = "1.4.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -87,6 +87,20 @@ class Api:
             with open(caminho, "w", encoding="utf-8") as f:
                 json.dump(rel, f, ensure_ascii=False, indent=1)
             return caminho
+        return _resp(faz)
+
+    def avisar(self):
+        """Um disparador do monitor aconteceu: traz a janela para a frente."""
+        def faz():
+            j = webview.windows[0]
+            try:
+                j.restore()
+            except Exception:
+                pass
+            j.on_top = True
+            time.sleep(0.4)
+            j.on_top = False
+            return True
         return _resp(faz)
 
     def abrir_loja_apple(self):
