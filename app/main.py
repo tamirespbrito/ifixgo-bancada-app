@@ -20,7 +20,7 @@ import webview
 
 import leitor
 
-VERSAO = "1.2.0"
+VERSAO = "1.3.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 

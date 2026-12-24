@@ -1,0 +1,63 @@
+"""Monta o diagnóstico completo do programa a partir da bancada do site, sem nada de OS.
+
+Pega bancada/index.html do site, tira login, OS, avisos, QR e tudo que salva no banco,
+bloqueia as chamadas ao banco e embute o resultado em app/offline.html (aba
+"Diagnóstico completo"). O diagnóstico em si (regras, fonte, USB, panic, térmica,
+mapa de medições, BoardView) é o mesmo da bancada.
+
+Rode: python tools/monta_diag.py <pasta do site>"""
+import json
+import os
+import re
+import sys
+
+site = sys.argv[1]
+src = open(os.path.join(site, "bancada", "index.html"), encoding="utf-8").read()
+
+
+def troca(s, velho, novo, conta=1):
+    assert s.count(velho) >= 1, "não achei: " + velho[:80]
+    return s.replace(velho, novo, conta)
+
+
+# 1) antes de qualquer script: sem banco, sem login
+pre = """<base href="https://ifixgo.com.br/bancada/">
+<script>
+window.IFG_OFFLINE = true;
+(function(){ var f = window.fetch;
+  window.fetch = function(u){ var x = String(u && u.url || u);
+    if (/supabase\\.co|\\/rest\\/v1\\/|\\/auth\\/v1\\/|\\/storage\\/v1\\//.test(x)) return Promise.reject(new Error("sem banco no programa"));
+    return f.apply(this, arguments); };
+})();
+try { localStorage.setItem("ifg_banc_manter", "1"); } catch(e) {}
+</script>
+<style>
+#sair,#sino,#btQR,#btNovaOS,#tabbar,.tabbar,#voltar,header,#salvar,#salvar2,#laudoCk,#relMsg,#appBox,
+.card:has(#osNum),.fichap:has(#tfotos),#termHist,
+[data-tab="telaOS"],[data-ir="os"],[data-ir="dash"],[data-ir="bib"],[data-ir="ia"],[data-ir="valid"],
+[data-ir="stat"],[data-ir="peca"],[data-ir="esq"],[data-ir="cabo"],header .logo{display:none!important}
+:root{--tabh:0px!important}
+.cabf{padding-top:22px}
+</style>
+"""
+src = troca(src, "<head>", "<head>\n" + pre)
+# 2) entra direto, sem tela de login
+src = troca(src, 'if (S.tok && S.uid) { perfil().catch(function(){ $("login").hidden=false; }); }',
+            'S = { tok:null, ref:null, uid:"programa", nome:"Técnico", adm:false }; setTimeout(abre, 0);')
+src = re.sub(r'(function abre\(\)\{.*?)\n  carregaOS\(\);', r'\1\n  /* programa: sem OS */', src, count=1, flags=re.S)
+src = troca(src, 'cabeca("telaMenu", "Olá, " + String(S.nome).split(" ")[0],',
+            'cabeca("telaMenu", "Diagnóstico completo",')
+src = troca(src, 'ADM ? "você vê todas as OS da oficina" : "escolha por onde começar");',
+            '"escolha por onde começar");')
+# 3) scripts do site que não existem no programa
+src = re.sub(r'<script src="/app-instalar\.js"[^>]*></script>', "", src)
+src = re.sub(r'<link rel="manifest"[^>]*>', "", src)
+
+dest = os.path.join(os.path.dirname(__file__), "..", "app", "offline.html")
+html = open(dest, encoding="utf-8").read()
+bloco = "<script id=\"diagFonte\">window.DIAG_HTML = " + json.dumps(src).replace("<", "\\u003c") + ";</script>"
+html = re.sub(r'<script id="diagFonte">.*?</script>', lambda m: bloco, html, flags=re.S) if 'id="diagFonte"' in html \
+    else html.replace("</body>", bloco + "\n</body>", 1)
+open(dest, "w", encoding="utf-8").write(html)
+
+print("diagnóstico embutido:", len(src), "caracteres")
