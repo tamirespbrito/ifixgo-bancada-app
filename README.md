@@ -1,7 +1,7 @@
 # iFix Go Bancada
 
-Programa da iFix Go para Mac e Windows. Abre o **Analisador de bancada** do Academy
-(ifixgo.com.br/academy) numa janela própria e lê o iPhone/iPad ligado no cabo:
+Programa da iFix Go para Mac e Windows. Abre a **Bancada** da iFix Go
+(ifixgo.com.br/bancada) numa janela própria, direto na tela **Aparelho no cabo**, e lê o iPhone/iPad ligado no cabo:
 
 - aparelho e iOS (série, IMEIs, identificador, modelo, região);
 - bateria (saúde, ciclos, capacidade, temperatura) e armazenamento;
@@ -11,7 +11,7 @@ Programa da iFix Go para Mac e Windows. Abre o **Analisador de bancada** do Acad
 O programa **só lê**: não restaura, não instala nada no aparelho, não apaga panic logs e
 não mexe em Bloqueio de Ativação nem em Buscar iPhone.
 
-A tela é a do site: atualizou o Academy, o programa já mostra a versão nova.
+A tela é a do site: atualizou a Bancada, o programa já mostra a versão nova.
 
 ## Instalar
 - **Mac:** baixe o zip do seu Mac (Apple Silicon = M1 em diante; Intel = anteriores),

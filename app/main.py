@@ -2,8 +2,8 @@
 """
 iFix Go Bancada · programa para Mac e Windows.
 
-Abre o Academy da iFix Go numa janela própria, direto no Analisador de bancada, e dá à
-página acesso ao iPhone/iPad no cabo (window.pywebview.api). A tela é a do site: quando o
+Abre a Bancada da iFix Go (ifixgo.com.br/bancada) numa janela própria, direto na tela
+"Aparelho no cabo", e dá à página acesso ao iPhone/iPad no cabo (window.pywebview.api). A tela é a do site: quando o
 site é atualizado, o programa já mostra a versão nova, sem reinstalar.
 
 Só lê o aparelho: não restaura, não instala nada nele, não apaga panic logs e não mexe
@@ -21,9 +21,9 @@ import webview
 
 import leitor
 
-VERSAO = "1.0.1"
+VERSAO = "1.0.2"
 SITE = os.environ.get("IFG_SITE", "https://ifixgo.com.br")
-INICIO = SITE + "/academy/?tela=analis&app=" + VERSAO
+INICIO = SITE + "/bancada/?app=" + VERSAO
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
