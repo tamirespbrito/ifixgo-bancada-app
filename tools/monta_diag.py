@@ -45,6 +45,31 @@ h2,h3{font-weight:600!important}
 .btn{border-radius:12px!important;font-weight:600!important;font-size:14px!important;min-height:40px!important;padding:9px 16px!important}
 input,select,textarea{border-radius:10px!important;font-family:var(--font)!important}
 [data-ir="board"]{display:none!important}
+/* painel da análise no formato dos cartões de bateria do programa */
+.painel{background:none!important;padding:0!important}
+.painel .eyebrow,.painel .fig,.painel .leg{background:var(--grey)}
+.painel .eyebrow{margin:0!important;padding:16px 16px 0!important;border-radius:16px 16px 0 0}
+.painel .fig{padding:6px 16px 0}.painel .leg{padding:6px 16px 14px;border-radius:0 0 16px 16px;margin:0 0 12px!important}
+.dir,.cli,.ev{background:var(--grey)!important;border-radius:16px!important;padding:16px 18px!important;margin:0 0 12px!important}
+.dir .tg{font-size:13px!important;color:var(--muted)}
+.dir h2{font-size:24px!important;font-weight:700!important;margin:4px 0 8px!important}
+#finds{background:var(--grey);border-radius:16px;padding:2px 18px;margin:0 0 12px}#finds:empty{display:none}
+.find{border-top:1px solid var(--grey-2)!important}.find:first-child{border-top:0!important}
+.cli{border-left:0!important}
+.ev .topo{flex-direction:row-reverse;justify-content:space-between;align-items:center!important}
+.ev .anel{width:92px!important;height:92px!important}
+.ev .anel i{font-size:20px!important;font-weight:700!important}
+.ev .topo div b{font-size:22px!important;font-weight:700!important;margin-bottom:4px}
+.ev .topo div small.rot{display:block;font-size:13px;color:var(--muted);margin-bottom:2px}
+.ev ul{gap:0!important}
+.ev li{border-top:1px solid var(--grey-2)}.ev li:first-child{border-top:0}
+.ev li label{padding:11px 0!important;font-size:15px!important}
+.ev li .nm{color:var(--ink)!important}
+.ev li .pt{font-weight:700;font-size:14px!important;color:#9a9a9e!important}
+.ev li.feito .pt{color:var(--ok)!important}
+.ev li input{width:17px!important;height:17px!important}
+.barra{display:none!important}
+#relCartao{display:none!important}
 .cabf{padding-top:22px}
 </style>
 """
@@ -59,6 +84,11 @@ src = troca(src, 'ADM ? "você vê todas as OS da oficina" : "escolha por onde c
             '"escolha por onde começar");')
 # 3) scripts do site que não existem no programa
 src = troca(src, "function relAplica(r, diz){", "window.relAplica = relAplica;   /* o programa manda o aparelho lido no cabo */\nfunction relAplica(r, diz){")
+# saúde da análise: rótulo, título colorido e o anel à direita, como o cartão da bateria
+src = troca(src, "'<i>'+n+'<small>de 100</small></i></div><div><b>'+fx[2]+'</b><span>'",
+            "'<i>'+n+'<small>de 100</small></i></div><div><small class=\"rot\">Evidência da análise</small><b style=\"color:'+fx[1]+'\">'+fx[2]+'</b><span>'")
+src = troca(src, "'<span class=\"tg lv-'+topo.lv+'\">'+L[topo.lv]+' · direção principal</span><h2>'",
+            "'<span class=\"tg\">Direção principal</span><h2 class=\"lv-'+topo.lv+'\">'")
 src = src.replace("Se a OS foi encontrada, o modelo e a queixa já vêm preenchidos.", "Com o aparelho no cabo, o modelo e a bateria já vêm preenchidos.")
 src = re.sub(r'<script src="/app-instalar\.js"[^>]*></script>', "", src)
 src = re.sub(r'<link rel="manifest"[^>]*>', "", src)
