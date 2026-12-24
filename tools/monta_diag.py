@@ -36,7 +36,15 @@ try { localStorage.setItem("ifg_banc_manter", "1"); } catch(e) {}
 .card:has(#osNum),.fichap:has(#tfotos),#termHist,
 [data-tab="telaOS"],[data-ir="os"],[data-ir="dash"],[data-ir="bib"],[data-ir="ia"],[data-ir="valid"],
 [data-ir="stat"],[data-ir="peca"],[data-ir="esq"],[data-ir="cabo"],header .logo{display:none!important}
-:root{--tabh:0px!important}
+:root{--tabh:0px!important;--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif!important;--grey:#F2F2F4!important;--grey-2:#E4E4E7!important;--muted:#666!important}
+/* mesmo visual das telas do programa (Aparelho e bateria) */
+body{font-size:15px!important;line-height:1.45!important}
+h1{font-weight:700!important;font-size:26px!important}
+h2,h3{font-weight:600!important}
+.card{border-radius:16px!important;padding:16px!important}
+.btn{border-radius:12px!important;font-weight:600!important;font-size:14px!important;min-height:40px!important;padding:9px 16px!important}
+input,select,textarea{border-radius:10px!important;font-family:var(--font)!important}
+[data-ir="board"]{display:none!important}
 .cabf{padding-top:22px}
 </style>
 """
@@ -50,8 +58,11 @@ src = troca(src, 'cabeca("telaMenu", "Olá, " + String(S.nome).split(" ")[0],',
 src = troca(src, 'ADM ? "você vê todas as OS da oficina" : "escolha por onde começar");',
             '"escolha por onde começar");')
 # 3) scripts do site que não existem no programa
+src = troca(src, "function relAplica(r, diz){", "window.relAplica = relAplica;   /* o programa manda o aparelho lido no cabo */\nfunction relAplica(r, diz){")
+src = src.replace("Se a OS foi encontrada, o modelo e a queixa já vêm preenchidos.", "Com o aparelho no cabo, o modelo e a bateria já vêm preenchidos.")
 src = re.sub(r'<script src="/app-instalar\.js"[^>]*></script>', "", src)
 src = re.sub(r'<link rel="manifest"[^>]*>', "", src)
+src = re.sub(r'<link href="https://fonts\.googleapis\.com[^>]*>', "", src)
 
 dest = os.path.join(os.path.dirname(__file__), "..", "app", "offline.html")
 html = open(dest, encoding="utf-8").read()
