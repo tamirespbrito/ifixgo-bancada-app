@@ -21,8 +21,8 @@ A tela é a do site: atualizou o Academy, o programa já mostra a versão nova.
   **Apple Devices** (grátis, Microsoft Store), que é o driver da Apple para o iPhone.
 
 ## Nova versão
-Mude `VERSAO` em `app/main.py`, faça commit e crie a tag:
-`git tag v1.0.1 && git push --tags`. O GitHub monta os arquivos em Releases.
+Mude `VERSAO` em `app/main.py` e envie para a `main`. O GitHub monta os arquivos e
+publica em Releases como `v<VERSAO>`; o botão do Academy baixa sempre a mais nova.
 
 O leitor de panic do Academy (`academy/panic-leitor.js` no site) é gerado da bancada com
 `python tools/sync_panic.py <pasta do site>`.

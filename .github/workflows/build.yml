@@ -1,11 +1,11 @@
 name: Montar programa
 
 # Monta o iFix Go Bancada para Mac (Apple Silicon e Intel) e Windows.
-# Toda tag v* enviada (ex.: v1.0.0) publica os arquivos na página Releases.
-# Também dá para rodar na mão em Actions › Montar programa.
+# Todo envio para a main monta os três arquivos e publica na página Releases, com o
+# número de VERSAO de app/main.py (ex.: v1.0.0). Também roda na mão em Actions.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Versão
+        shell: bash
+        run: echo "VERSAO=$(python -c "import re;print(re.search(r'VERSAO = \"([^\"]+)\"', open('app/main.py', encoding='utf-8').read()).group(1))")" >> "$GITHUB_ENV"
       - name: Dependências
         run: |
           python -m pip install --upgrade pip
@@ -60,7 +63,9 @@ jobs:
           name: iFixGo-Bancada-${{ matrix.nome }}
           path: iFixGo-Bancada-${{ matrix.nome }}.zip
       - name: Publicar na Release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VERSAO }}
+          name: iFix Go Bancada ${{ env.VERSAO }}
+          make_latest: true
           files: iFixGo-Bancada-${{ matrix.nome }}.zip
