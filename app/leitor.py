@@ -192,6 +192,45 @@ async def le_aparelho(serial=None):
         await _fecha(ld, "close", "aclose")
 
 
+async def le_carga(serial=None):
+    """Leitura rápida da energia, para o Analisador USB e a Análise térmica (ao vivo).
+    Vem do IOPMPowerSource do próprio aparelho: corrente, tensão, carregador e temperatura."""
+    from pymobiledevice3.services.diagnostics import DiagnosticsService
+    ld = await _conecta(serial)
+    try:
+        diag = DiagnosticsService(ld)
+        io = await diag.get_battery() or {}
+        await _fecha(diag, "close", "aclose")
+    finally:
+        await _fecha(ld, "close", "aclose")
+    bd = io.get("BatteryData") if isinstance(io.get("BatteryData"), dict) else {}
+    ad = io.get("AdapterDetails") if isinstance(io.get("AdapterDetails"), dict) else {}
+    temp = _num(io, "Temperature") or _num(bd, "Temperature")
+    def txt(d, k):
+        v = d.get(k)
+        return v if isinstance(v, str) else None
+    return {
+        "quando": time.time(),
+        "corrente_ma": _num(io, "InstantAmperage", "Amperage"),
+        "tensao_mv": _num(io, "Voltage", "AppleRawBatteryVoltage") or _num(bd, "Voltage"),
+        "porcentagem": _num(io, "CurrentCapacity"),
+        "carregando": _bool(io.get("IsCharging")),
+        "no_carregador": _bool(io.get("ExternalConnected")),
+        "cheia": _bool(io.get("FullyCharged")),
+        "temperatura_c": round(temp / 100, 1) if temp else None,
+        "carga_corrente_ma": _num(bd, "ChargingCurrent") or _num(io, "ChargingCurrent"),
+        "carga_tensao_mv": _num(bd, "ChargingVoltage") or _num(io, "ChargingVoltage"),
+        "carregador": {
+            "watts": _num(ad, "Watts"),
+            "tensao_mv": _num(ad, "AdapterVoltage", "Voltage"),
+            "corrente_ma": _num(ad, "Current"),
+            "nome": txt(ad, "Name") or txt(ad, "Description"),
+            "fabricante": txt(ad, "Manufacturer"),
+            "sem_fio": _bool(ad.get("IsWireless")),
+        } if ad else None,
+    }
+
+
 async def le_panics(serial=None, quantos=8):
     """Copia os panic logs. erase=False: nada é apagado do aparelho do cliente."""
     from pymobiledevice3.services.crash_reports import CrashReportsManager

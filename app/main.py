@@ -20,7 +20,7 @@ import webview
 
 import leitor
 
-VERSAO = "1.1.1"
+VERSAO = "1.2.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -64,6 +64,9 @@ class Api:
 
     def ler(self, serial=None):
         return _resp(lambda: leitor.roda(leitor.le_aparelho(serial)))
+
+    def carga(self, serial=None):
+        return _resp(lambda: leitor.roda(leitor.le_carga(serial)))
 
     def panics(self, serial=None):
         return _resp(lambda: leitor.roda(leitor.le_panics(serial)))
