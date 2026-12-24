@@ -1,6 +1,412 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>iFix Go Bancada</title>
-<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0f0d16;color:#fff;font:16px/1.5 -apple-system,Segoe UI,Arial,sans-serif;text-align:center}
-.c{max-width:420px;padding:24px}b{color:#a98bff}button{margin-top:18px;background:#5e1ff4;color:#fff;border:0;border-radius:12px;padding:12px 20px;font-weight:700;font-size:15px;cursor:pointer}</style>
-<div class="c"><p style="font-size:26px;font-weight:700;margin:0 0 6px">ifix<b>go</b> · Bancada</p>
-<p>Sem internet. O programa abre a Bancada da iFix Go; confira a conexão e tente de novo.</p>
-<button onclick="location.href='https://ifixgo.com.br/bancada/?app=1'">Tentar de novo</button></div></html>
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>iFix Go Bancada</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--brand:#621FF2;--ink:#111;--muted:#666;--grey:#F2F2F4;--grey2:#E4E4E7;--ok:#0F7A43;--warn:#8A5300;--bad:#D21F52}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+.lay{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+aside{background:var(--grey);padding:22px 16px;display:flex;flex-direction:column;gap:16px;border-right:1px solid var(--grey2)}
+aside img{height:34px;align-self:flex-start}
+aside .sub{color:var(--muted);font-size:13px;margin-top:-8px}
+.dev{background:#fff;border:1px solid var(--grey2);border-radius:14px;padding:12px 14px;font-size:14px}
+.dev b{display:block;font-size:15px}
+.dev .pt{display:inline-block;width:8px;height:8px;border-radius:50%;background:#bbb;margin-right:6px}
+.dev .pt.on{background:#1fbf6a}
+nav button{display:flex;width:100%;align-items:center;gap:10px;border:0;background:none;padding:11px 12px;border-radius:12px;font-weight:600;font-size:15px;font-family:inherit;color:var(--ink);cursor:pointer;text-align:left}
+nav button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);color:var(--brand)}
+nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+aside .rod{margin-top:auto;color:var(--muted);font-size:12px}
+main{padding:22px 26px 40px;min-width:0}
+h1{font-size:26px;margin:0 0 4px}.h1sub{color:var(--muted);margin:0 0 18px}
+.box{background:var(--grey);border-radius:16px;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.top b{font-size:20px}
+.pill{font-size:13px;font-weight:600;padding:6px 12px;border-radius:99px;background:#f1ecfe;color:var(--brand)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--brand);color:#fff;border:0;border-radius:12px;padding:10px 16px;font-weight:600;font-size:14px;font-family:inherit;cursor:pointer;text-decoration:none}
+.btn.gh{background:#fff;color:var(--ink);border:1px solid var(--grey2)}
+.btn:disabled{opacity:.55;cursor:default}
+.acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.g{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px}
+.meio{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:start}
+.fone{width:180px;aspect-ratio:9/19.5;border-radius:32px;background:#1c1c1e;padding:7px;position:relative;box-shadow:0 0 0 2px #c7c7cc inset,0 8px 22px rgba(0,0,0,.14)}
+.fone img,.fone .sem{width:100%;height:100%;border-radius:26px;object-fit:cover;display:block}
+.fone .sem{background:linear-gradient(160deg,#621FF2,#2a0f73);color:#ffffffb0;display:flex;align-items:center;justify-content:center;font-size:12px;text-align:center}
+.fone i{position:absolute;top:15px;left:50%;transform:translateX(-50%);width:60px;height:17px;border-radius:12px;background:#000}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:9px 0;border-bottom:1px solid var(--grey2)}
+td:first-child{color:var(--muted)}td:last-child{text-align:right;font-weight:600;word-break:break-word}
+.ring{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.res div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--grey2)}
+.ok{color:var(--ok)}.wa{color:var(--warn)}.mau{color:var(--bad)}
+small{color:var(--muted)}
+.nota{color:var(--muted);font-size:14px;margin:10px 0 0}
+.log{margin-top:12px;font:12.5px/1.6 ui-monospace,Menlo,Consolas,monospace;background:#16141c;color:#d6d3df;border-radius:12px;padding:12px;white-space:pre-wrap}
+.vazio{text-align:center;padding:60px 18px}
+.vazio h2{margin:0 0 6px}
+textarea{width:100%;min-height:130px;border:1px solid var(--grey2);border-radius:12px;padding:10px;font:13px ui-monospace,Menlo,Consolas,monospace;background:#fff;color:var(--ink);margin-top:10px}
+.ach{border-left:3px solid var(--bad);padding:4px 0 4px 12px;margin:12px 0}.ach.b{border-color:#c77700}
+.lista{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.lista button{border:1px solid var(--grey2);background:#fff;border-radius:99px;padding:7px 12px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}
+.lista button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:360px;overflow:auto;background:#fff;border:1px solid var(--grey2);padding:10px;border-radius:10px}
+@media(max-width:980px){.g{grid-template-columns:1fr}}
+@media(max-width:760px){.lay{grid-template-columns:1fr}aside{border-right:0}.meio{grid-template-columns:1fr}.fone{margin:0 auto}}
+</style></head>
+<body>
+<div class="lay">
+<aside>
+  <img src="data:image/png;base64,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" alt="iFix Go">
+  <div class="sub">Bancada · diagnóstico pelo cabo</div>
+  <div class="dev" id="dev"><span class="pt"></span>procurando aparelho…</div>
+  <nav>
+    <button data-aba="ap" class="on"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg>Aparelho e bateria</button>
+    <button data-aba="pn"><svg viewBox="0 0 24 24"><path d="M8.5 7L3.5 12l5 5"/><path d="M15.5 7l5 5-5 5"/></svg>Panic full</button>
+  </nav>
+  <div class="rod">Só lê o aparelho: não restaura, não apaga nada e não mexe em Buscar iPhone nem em Bloqueio de Ativação.<br><br><span id="ver">iFix Go Bancada</span></div>
+</aside>
+<main id="main"></main>
+</div>
+<script>
+/* Gerado por tools/sync_panic.py a partir da bancada do site. Não edite aqui. */
+var ERROS_RESTORE = [
+  { n:["4013","4014"], t:"Erro 4013/4014 — falha de hardware no restore",
+    g:"Comece pelo simples: outro cabo, outra porta (direto no computador, sem hub) e DFU em vez de recovery. Se repetir com cabo e computador diferentes, trate como hardware: NAND e a comunicação dela com o SoC, alimentação do CPU e, em iPhone 7/7 Plus, o baseband. O 4014 costuma aparecer quando o aparelho cai do DFU no meio." },
+  { n:["4005"], t:"Erro 4005 — algum periférico derruba o restore",
+    g:"Desconecte o que der — auricular, câmeras, conector de carga — e tente de novo com a placa no mínimo. A peça que, ao sair, deixa o restore passar é a culpada." },
+  { n:["9","14"], t:"Erro 9/14 — a conexão caiu no meio da gravação",
+    g:"Primeiro cabo e porta, sem hub, USB direto no computador. Se persistir com cabo bom, é NAND ou a linha dela. O 14 também aparece quando falta espaço no aparelho." },
+  { n:["53","56"], t:"Erro 53/56 — Touch ID não pareado ou danificado",
+    g:"O par sensor↔placa é de fábrica: só o Home original daquele aparelho autentica. Veja se o flex do Home está rompido ou oxidado. Sem o sensor original, o restore passa, mas o aparelho fica sem Touch ID. O 56 costuma ser sensor morto, sem resposta nenhuma." },
+  { n:["23"], t:"Erro 23 — falha de comunicação com a placa",
+    g:"Costuma ser baseband ou oxidação. Limpe a placa, revise a seção de baseband e as linhas de comunicação." },
+  { n:["40"], t:"Erro 40 — NAND provavelmente morta",
+    g:"Confirme pela saída do ASR no log do restore. Confirmando, é troca ou reballing da NAND." },
+  { n:["2003","2005","2009"], t:"Erro 2003/2005/2009 — problema na conexão USB",
+    g:"Nem sempre é a placa: troque cabo e porta, tire hub e outros aparelhos USB, teste em outro computador. O 2005 costuma acabar sendo o conector de carga do próprio aparelho." },
+  { n:["3194","3014","1671","17"], t:"Erro 3194/3014 — servidor ou internet, não é a placa",
+    g:"Atualize o iTunes/Finder, confira o arquivo hosts (linha com gs.apple.com) e a conexão. Não abra o aparelho por causa desse erro." },
+  { n:["-1"], t:"Erro -1 — modem/baseband ou conector de carga",
+    g:"O modem não respondeu durante o restore. Revise a seção de baseband e troque o conector de carga para descartar." },
+  { n:["1"], t:"Erro 1 — quase sempre software",
+    g:"Versão de iOS que não está mais assinada, ou iTunes/Finder desatualizado. Com a versão certa e ainda assim dando erro, teste outra porta USB." }
+];
+/* Parece um panic de verdade (arquivo .ips ou trecho do kernel)? Nesses, número solto
+   não vale nada: "4013" aparece como linha de código em target.cpp:4013. */
+function pareceDumpDePanic(s){
+  return s.length > 240 || /\bpanic\b|"bug_type"|panicString|kernel|\bslide\b|0x[0-9a-f]{8}/i.test(s);
+}
+function naLista(num){
+  for (var i = 0; i < ERROS_RESTORE.length; i++)
+    if (ERROS_RESTORE[i].n.indexOf(num) >= 0) return { e:ERROS_RESTORE[i], num:num };
+  return null;
+}
+function achaErroRestore(txt){
+  var s = String(txt || "");
+  if (!s.trim()) return null;
+
+  /* 1) a palavra erro/código perto do número. Aceito algumas palavras no meio, porque
+     o técnico escreve "erro no restore 4013" e não "erro 4013". O [^\d-] evita comer
+     o sinal: "erro -1" tem de continuar sendo -1, não 1. */
+  var m = s.match(/(?:erro|error|c[óo]digo|code)[^\d-]{0,14}(-?\d{1,5})(?![.,]?\d)/i);
+  if (m){ var r = naLista(limpaNum(m[1])); if (r) return r; }
+
+  /* 2) texto curto que não é panic: vale qualquer número conhecido. É como o código
+     chega na prática — "4013 no iTunes", "deu 2005", "3uTools 9". Ignoro número colado
+     em letra (iPhone14,5) e número com casa decimal (iOS 17.2), que não são códigos. */
+  if (!pareceDumpDePanic(s)){
+    var re = /(?:^|[^A-Za-z0-9,.])(-\s?\d{1,5}|\d{1,5})(?![.,]?\d)/g, achado;
+    while ((achado = re.exec(s)) !== null){
+      var r2 = naLista(limpaNum(achado[1]));
+      if (r2) return r2;
+    }
+  }
+  return null;
+}
+/* "04013" e "- 1" chegam assim de quem digita rápido */
+function limpaNum(n){
+  var v = String(n).replace(/\s+/g, "");
+  return v.replace(/^(?!-)0+/, "").replace(/^-0+/, "-") || "0";
+}
+var PANICS_IP = [
+ [/mic1|mic2|mic3/i,"Sensor de microfone ausente","Flex do conector de carga ou do microfone com falha (comum). Desconecte o flex e teste outro."],
+ [/prs0|pressure/i,"Barômetro (prs0) ausente","Flex do conector de carga ou sensor de pressão (comum). Teste com outro flex."],
+ [/TG0B|TG0V|TG0/i,"Sensor de temperatura da bateria ausente","Bateria, flex de carga ou NTC. Teste com outra bateria e outro flex."],
+ [/missing sensor/i,"Sensor ausente (missing sensor)","Identifique o sensor citado e desconecte os flexes um a um para isolar."],
+ [/\bprox\s*\(|\bprox\b\s*[-:]|proximity/i,"Sensor de proximidade travou o AOP","Quase sempre aparece depois de troca de tela ou de flex frontal: sensor ausente, conector mal encaixado ou tela não original. Teste com a tela de fábrica ou outra boa. Se continuar, meça a alimentação e as linhas de dados do sensor no esquema, procurando curto para o terra."],
+ [/AOP PANIC|AppleAOP|\bAOP\b/i,"Panic do AOP (coprocessador dos sensores)","O AOP cuida dos sensores que ficam sempre ligados: proximidade, luz ambiente e microfone. Veja no texto qual sensor é citado e vá por ele — comece desconectando a tela e o flex frontal."],
+ [/\bals\b|ambient light/i,"Sensor de luz ambiente (ALS)","Fica no flex frontal, junto da proximidade. Teste com outra tela e confira o conector."],
+ [/dart[- ]?[il1]sp|isp[- ]?dart/i,"Câmera travou o barramento de memória (DART da ISP)","DART é o tradutor de endereços de memória de cada bloco da placa; o da ISP atende as câmeras. Enxurrada de interrupção sem dono aí costuma ser câmera: módulo com defeito, conector com mau contato ou câmera trocada que a placa não aceita. Desconecte a traseira e a frontal, uma de cada vez, ligando entre cada uma — se o panic parar, é a que ficou de fora. Se não parar, revise o conector (pino torto, sujeira, pad levantado) e meça as rails da câmera no esquema."],
+ [/dart[- ]?(disp|dcp)/i,"Tela travou o barramento de memória (DART do vídeo)","O DART do bloco de vídeo recebeu interrupção sem dono. Teste com outra tela boa e revise o conector da tela. Persistindo, meça as rails da tela."],
+ [/dart[- ]?(apcie|pcie|ans|nvme)/i,"DART do barramento PCIe/armazenamento","Nesse barramento ficam Wi-Fi, baseband e, em alguns modelos, a NAND. Veja qual dispositivo aparece citado na linha do panic e vá por ele."],
+ [/dart-(?![il1]sp|disp|dcp|apcie|pcie|ans|nvme)[a-z0-9]{2,10}/i,"DART de um bloco da placa travou","O nome logo depois de “dart-” diz qual bloco é: isp = câmeras, disp/dcp = tela, ane = Neural Engine, apcie = Wi-Fi e baseband, sio = áudio, aop = sensores. Desconecte a peça desse bloco e ligue sem ela para confirmar."],
+ [/SMC PANIC|BSC failure|SMC BSC|OUTBOX\s*\d*\s*not ready|sensor array\s*\d/i,"SMC não conseguiu ler os sensores (barramento travado)","O SMC pediu os sensores e o barramento não respondeu — no log os valores voltam todos 0x0. Um componente em curto derruba a linha inteira. Desconecte um a um — bateria, flex do conector de carga, tela, câmeras — ligando entre cada um até o panic parar. Depois meça SDA e SCL em diodo procurando curto para o terra e confira a rail que alimenta os sensores."],
+ [/M2Scaler|ScalerCSC|CSCHal|interruptOccurred_gatedContext|AppleDisplayPipe|dcpav|\bDCP\b/i,"Panic no caminho de vídeo (scaler/DCP)","O erro veio do controlador de vídeo, não do sistema. Costuma ser tela com defeito ou mau contato no conector. Teste com outra tela boa e revise o conector — pino torto, sujeira, pad levantado. Persistindo, meça as rails da tela e procure curto nas linhas do conector."],
+ [/thermalmonitord/i,"Watchdog: thermalmonitord","Sensores de temperatura sem resposta: bateria, flex de carga, câmeras ou Face ID. Isole por desconexão."],
+ [/wifid|bluetoothd|AppleBCMWLAN/i,"Watchdog: Wi-Fi/Bluetooth","CI de Wi-Fi/Bluetooth ou suas rails. Na placa sanduíche, pode ser trinca entre as camadas."],
+ [/baseband|bbticket|CommCenter/i,"Falha de baseband","Seção de baseband. Verifique as rails e a comunicação com o SoC."],
+ [/nand|ans2|AppleANS/i,"NAND / comunicação SoC-NAND","Investigue a NAND, o barramento dela e a solda do SoC. Antes disso, descarte cabo e porta USB."],
+ [/i2c(?!_err)/i,"Erro de barramento I2C","Algum componente no barramento citado não responde. Rastreie a linha no esquema."],
+ [/SEP|AppleSEP/i,"Falha de SEP","Secure Enclave ou rails do SoC. Às vezes, Face ID ou Touch ID trocado."] ];
+var PANICS_MB = [
+ [/ans2|AppleANS|nvme|IONVMe/i,"Falha de SSD / controlador de armazenamento","SSD soldado ou módulo, ou as rails dele. Faça o revive/restore via DFU e, se falhar, investigue o armazenamento."],
+ [/bridgeOS|T2/i,"Falha no chip T2 (bridgeOS)","Faça o revive do T2 via DFU com o Apple Configurator. Se persistir, verifique as rails do T2."],
+ [/BSC failure|SMC BSC|OUTBOX\s*\d*\s*not ready/i,"SMC não consegue falar com os sensores (barramento travado)","O SMC tentou ler um sensor de temperatura e o barramento não respondeu. Um único componente em curto derruba a linha inteira. Desconecte os flexes um a um — bateria, teclado/trackpad, tela, ventoinha — ligando entre cada um, até o panic parar. Depois meça SDA e SCL em diodo procurando curto para o terra, confira os resistores de pull-up e a rail de 3,3 V que alimenta os sensores. Em Intel, faça antes o reset de SMC; em T2 ou Apple Silicon, o revive por DFU."],
+ [/SMC|AppleSMC/i,"Falha de SMC","Reset de SMC (Intel). Verifique os sensores e as rails S5/G3H no esquema."],
+ [/thermalmonitord|temperature|sensor/i,"Sensor de temperatura / térmico","Algum sensor sem resposta: flex do teclado/trackpad, bateria ou ventoinha. Desconecte um a um."],
+ [/watchdog/i,"Watchdog timeout","Processo ou periférico travando o sistema. Veja o serviço citado no log."],
+ [/i2c|spmi/i,"Erro de barramento (I2C/SPMI)","Componente no barramento citado não responde. Rastreie a linha no esquema."],
+ [/GPU|AMDRadeon|AGX/i,"Falha de GPU","GPU ou as rails dela. Teste com vídeo externo e meça as rails da GPU."],
+ [/dart[- ]?(disp|dcp)/i,"DART do vídeo travou","O bloco de vídeo recebeu interrupção sem dono. Teste com tela externa e com outro painel; revise o flex e o conector da tela."],
+ [/dart-[a-z0-9]{2,10}|spurious DART interrupt/i,"DART de um bloco da placa travou","O nome logo depois de “dart-” diz qual bloco é: disp/dcp = vídeo, apcie = Wi-Fi e cartão, ans/nvme = SSD, isp = câmera. Desconecte a peça desse bloco e ligue sem ela para confirmar."] ];
+
+/* de qual ferramenta veio o achado: fonte, usb, panic ou geral */
+var SRC = "geral";
+
+function lePanic(bruto){
+  /* aspas curvas vêm da leitura por foto e quebram a busca pelos campos do .ips */
+  var txt = String(bruto||"").replace(/[“”″]/g, '"').replace(/[‘’]/g, "'").trim();
+  if (!txt) return null;
+  var campo = function(k){
+    var m = txt.match(new RegExp('"'+k+'"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"'));
+    return m ? m[1].replace(/\\n/g,"\n").replace(/\\t/g," ").replace(/\\"/g,'"').replace(/\\\//g,"/") : null;
+  };
+  var p = { produto: campo("product") || campo("hardware_model") || campo("modelo"),
+            so: campo("os_version") || campo("build"),
+            soc: campo("socId") || campo("socID") || campo("socid"), bruto: txt };
+  /* o miolo é o panicString do arquivo; se o técnico colou só o trecho, é o texto todo */
+  p.miolo = campo("panicString") || campo("panic_string") || txt;
+  var linhas = p.miolo.split(/\n/).map(function(l){ return l.trim(); }).filter(Boolean);
+  p.titulo = (linhas[0]||"").replace(/^panic\([^)]*\):\s*/i,"").slice(0,170);
+  var ms = p.miolo.match(/Missing sensor\(s\)\s*:?\s*([A-Za-z0-9 ,_-]+)/i);
+  p.sensores = ms ? ms[1].trim().split(/[\s,]+/).filter(Boolean).slice(0,8) : [];
+  var sv = p.miolo.match(/no successful checkins from\s+([A-Za-z0-9_.-]+)/i);
+  p.servico = sv ? sv[1] : null;
+  var sg = p.miolo.match(/in\s+(\d+)\s+seconds/i);
+  p.segundos = sg ? +sg[1] : null;
+  return p;
+}
+/* De que aparelho é este log. Antes eu olhava só o começo do panicString e tratava
+   "SMC PANIC" como coisa de Mac — e um panic de iPhone virava MacBook, com instrução
+   de desconectar teclado e ventoinha. iPhone também tem SMC. Agora só troco o aparelho
+   quando a prova é forte (o modelo ou o sistema escrito no próprio log); palpite fraco
+   não troca nada nem impede a análise. */
+function detectaPanic(bruto){
+  var p = lePanic(bruto); if (!p) return null;
+  var tudo = p.bruto, prod = p.produto || "";
+  var r = function(d, forte){ return { dev:d, forte:forte }; };
+  if (/^iPad/i.test(prod)) return r("ipad", true);
+  if (/^iPhone/i.test(prod)) return r("iphone", true);
+  if (/^(Mac|iMac|MacBook|Macmini|VirtualMac|ADP)/i.test(prod)) return r("mac", true);
+  /* o modelo às vezes só aparece solto no texto; aceito i e l no lugar de 1, que é o
+     erro clássico da leitura por foto (iPhone12,1 sai "iPhonei2,1") */
+  if (/\biPad\s?[0-9ilI]{1,2}\s?,\s?[0-9ilI]\b/.test(tudo)) return r("ipad", true);
+  if (/\biPhone\s?[0-9ilI]{1,2}\s?,\s?[0-9ilI]\b/.test(tudo)) return r("iphone", true);
+  if (/\b(MacBook(Pro|Air)?|iMac|Macmini|MacPro|Mac\s?[0-9]{1,2},[0-9])\b/i.test(tudo)) return r("mac", true);
+  if (/iPadOS|iPad OS/i.test(tudo)) return r("ipad", true);
+  if (/iPhone OS/i.test(tudo)) return r("iphone", true);
+  if (/Mac OS X|macOS|bridgeOS|Bridge ?OS|RELEASE_X86_64/i.test(tudo)) return r("mac", true);
+  /* sem isso, o chip: T8xxx da linha A é só de iPhone/iPad. M1 e M2 ficam de fora
+     de propósito, porque existem tanto em Mac quanto em iPad. */
+  var LINHA_A = "8000|8001|8003|8010|8011|8012|8015|8020|8027|8030|8101|8110|8120|8130|8140";
+  var soc = String(p.soc || "").replace(/^0x0*/i, "");
+  if (new RegExp("^(" + LINHA_A + ")$").test(soc)) return r("iphone", false);
+  if (new RegExp("\\bT(" + LINHA_A + ")\\b").test(tudo)) return r("iphone", false);
+  if (/AMDRadeon|IONVMe|AppleIntel|\bT2\b/i.test(tudo)) return r("mac", false);
+  return null;
+}
+function aparelhoDoPanic(bruto){
+  var d = detectaPanic(bruto);
+  return d && d.forte ? d.dev : null;
+}
+
+/* identificador do aparelho (ProductType) para o nome que usamos */
+var IDENT_AP = {
+  "iPhone11,8":"iPhone XR","iPhone11,2":"iPhone XS","iPhone11,4":"iPhone XS Max","iPhone11,6":"iPhone XS Max",
+  "iPhone12,1":"iPhone 11","iPhone12,3":"iPhone 11 Pro","iPhone12,5":"iPhone 11 Pro Max","iPhone12,8":"iPhone SE 2 (2020)",
+  "iPhone13,1":"iPhone 12 mini","iPhone13,2":"iPhone 12","iPhone13,3":"iPhone 12 Pro","iPhone13,4":"iPhone 12 Pro Max",
+  "iPhone14,4":"iPhone 13 mini","iPhone14,5":"iPhone 13","iPhone14,2":"iPhone 13 Pro","iPhone14,3":"iPhone 13 Pro Max",
+  "iPhone14,6":"iPhone SE 3 (2022)","iPhone14,7":"iPhone 14","iPhone14,8":"iPhone 14 Plus",
+  "iPhone15,2":"iPhone 14 Pro","iPhone15,3":"iPhone 14 Pro Max","iPhone15,4":"iPhone 15","iPhone15,5":"iPhone 15 Plus",
+  "iPhone16,1":"iPhone 15 Pro","iPhone16,2":"iPhone 15 Pro Max",
+  "iPhone17,1":"iPhone 16 Pro","iPhone17,2":"iPhone 16 Pro Max","iPhone17,3":"iPhone 16","iPhone17,4":"iPhone 16 Plus",
+  "iPhone17,5":"iPhone 16e",
+  "iPhone18,1":"iPhone 17 Pro","iPhone18,2":"iPhone 17 Pro Max","iPhone18,3":"iPhone 17","iPhone18,4":"iPhone Air",
+  "iPhone18,5":"iPhone 17e",
+  "iPad7,5":"iPad 6ª geração (2018)","iPad7,6":"iPad 6ª geração (2018)",
+  "iPad7,11":"iPad 7ª geração (2019)","iPad7,12":"iPad 7ª geração (2019)",
+  "iPad8,1":"iPad Pro 11 1ª (2018)","iPad8,2":"iPad Pro 11 1ª (2018)","iPad8,3":"iPad Pro 11 1ª (2018)","iPad8,4":"iPad Pro 11 1ª (2018)",
+  "iPad8,5":"iPad Pro 12.9 3ª (2018)","iPad8,6":"iPad Pro 12.9 3ª (2018)","iPad8,7":"iPad Pro 12.9 3ª (2018)","iPad8,8":"iPad Pro 12.9 3ª (2018)",
+  "iPad8,9":"iPad Pro 11 2ª (2020)","iPad8,10":"iPad Pro 11 2ª (2020)",
+  "iPad8,11":"iPad Pro 12.9 4ª (2020)","iPad8,12":"iPad Pro 12.9 4ª (2020)",
+  "iPad11,1":"iPad mini 5 (2019)","iPad11,2":"iPad mini 5 (2019)","iPad11,3":"iPad Air 3 (2019)","iPad11,4":"iPad Air 3 (2019)",
+  "iPad11,6":"iPad 8ª geração (2020)","iPad11,7":"iPad 8ª geração (2020)",
+  "iPad12,1":"iPad 9ª geração (2021)","iPad12,2":"iPad 9ª geração (2021)",
+  "iPad13,1":"iPad Air 4 (2020)","iPad13,2":"iPad Air 4 (2020)",
+  "iPad13,4":"iPad Pro 11 M1 (2021)","iPad13,5":"iPad Pro 11 M1 (2021)","iPad13,6":"iPad Pro 11 M1 (2021)","iPad13,7":"iPad Pro 11 M1 (2021)",
+  "iPad13,8":"iPad Pro 12.9 M1 (2021)","iPad13,9":"iPad Pro 12.9 M1 (2021)","iPad13,10":"iPad Pro 12.9 M1 (2021)","iPad13,11":"iPad Pro 12.9 M1 (2021)",
+  "iPad13,16":"iPad Air 5 M1 (2022)","iPad13,17":"iPad Air 5 M1 (2022)",
+  "iPad13,18":"iPad 10ª geração (2022)","iPad13,19":"iPad 10ª geração (2022)",
+  "iPad14,1":"iPad mini 6 (2021)","iPad14,2":"iPad mini 6 (2021)",
+  "iPad14,3":"iPad Pro 11 M2 (2022)","iPad14,4":"iPad Pro 11 M2 (2022)",
+  "iPad14,5":"iPad Pro 12.9 M2 (2022)","iPad14,6":"iPad Pro 12.9 M2 (2022)",
+  "iPad14,8":"iPad Air 11 M2 (2024)","iPad14,9":"iPad Air 11 M2 (2024)",
+  "iPad14,10":"iPad Air 13 M2 (2024)","iPad14,11":"iPad Air 13 M2 (2024)",
+  "iPad15,3":"iPad Air 11 M3 (2025)","iPad15,4":"iPad Air 11 M3 (2025)",
+  "iPad15,5":"iPad Air 13 M3 (2025)","iPad15,6":"iPad Air 13 M3 (2025)",
+  "iPad15,7":"iPad 11ª geração (2025)","iPad15,8":"iPad 11ª geração (2025)",
+  "iPad16,1":"iPad mini 7 (2024)","iPad16,2":"iPad mini 7 (2024)",
+  "iPad16,3":"iPad Pro 11 M4 (2024)","iPad16,4":"iPad Pro 11 M4 (2024)",
+  "iPad16,5":"iPad Pro 13 M4 (2024)","iPad16,6":"iPad Pro 13 M4 (2024)",
+  "iPad16,8":"iPad Air 11 M4 (2026)","iPad16,9":"iPad Air 11 M4 (2026)",
+  "iPad16,10":"iPad Air 13 M4 (2026)","iPad16,11":"iPad Air 13 M4 (2026)"
+};
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const temApi=()=>!!(window.pywebview&&window.pywebview.api);
+const ST={aba:"ap",st:"procurando",serial:null,rel:null,erro:null,cod:null,lendo:false,salvo:"",pan:null,panSel:0,panSt:"",colado:null};
+function chama(f,...a){
+  if(!temApi()) return Promise.resolve({ok:false,msg:"Abra pelo programa iFix Go Bancada."});
+  try{ return Promise.resolve(window.pywebview.api[f](...a)).then(r=>r||{ok:false,msg:"Sem resposta."}).catch(e=>({ok:false,msg:String(e&&e.message||e)})); }
+  catch(e){ return Promise.resolve({ok:false,msg:String(e&&e.message||e)}); }
+}
+const gb=n=>{ if(n==null) return null; const g=n/1e9; return g>=1000?(g/1000).toFixed(1).replace(".",",")+" TB":g.toFixed(1).replace(".",",").replace(/,0$/,"")+" GB"; };
+const cap=n=>{ if(!n) return null; const g=n/1e9; for(const c of [16,32,64,128,256,512,1024,2048]) if(g<=c*1.02) return c>=1024?(c/1024)+" TB":c+" GB"; return gb(n); };
+const pct=v=>String(v).replace(".",",");
+const nomeDe=id=>(typeof IDENT_AP!=="undefined"&&IDENT_AP[id])||id||"Aparelho";
+function anel(p,cor,txt){ const r=36,c=2*Math.PI*r,v=p==null?0:Math.max(0,Math.min(100,p));
+  return `<svg viewBox="0 0 90 90" width="90" height="90" style="flex:none"><circle cx="45" cy="45" r="${r}" fill="none" stroke="#e2e2e6" stroke-width="9"/><circle cx="45" cy="45" r="${r}" fill="none" stroke="${cor}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(c*v/100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 45 45)"/><text x="45" y="50" text-anchor="middle" font-size="15" font-weight="700" fill="#111">${esc(txt)}</text></svg>`; }
+
+function ler(serial){
+  ST.lendo=true; ST.st="lendo"; ST.serial=serial; ST.erro=null; ST.salvo=""; ST.pan=null; pinta();
+  chama("ler",serial).then(r=>{
+    ST.lendo=false;
+    if(r.ok){ ST.rel=r.dados; ST.st="lido"; } else { ST.st="erro"; ST.erro=r.msg; ST.cod=r.codigo||null; ST.rel=null; }
+    pinta();
+  });
+}
+function vigia(){
+  setInterval(()=>{
+    if(ST.lendo||!temApi()) return;
+    chama("aparelhos").then(r=>{
+      if(!r.ok){ if(ST.st!=="erro"||ST.erro!==r.msg){ ST.st="erro"; ST.erro=r.msg; ST.cod=r.codigo||null; pinta(); } return; }
+      const l=r.dados||[];
+      if(!l.length){ if(ST.st!=="sem"){ Object.assign(ST,{st:"sem",serial:null,rel:null,pan:null}); pinta(); } return; }
+      if(l[0].serial!==ST.serial||ST.st==="sem"||ST.st==="procurando"||(ST.st==="erro"&&ST.cod!=="confiar"&&ST.cod!=="senha")) ler(l[0].serial);
+    });
+  },2500);
+}
+function pintaDev(){
+  const d=$("dev");
+  if(ST.st==="lido"){ const a=ST.rel.aparelho||{}; d.innerHTML=`<b>${esc(nomeDe(a.identificador))}</b>${a.ios?"iOS "+esc(a.ios)+(a.build?" ("+esc(a.build)+")":""):""}<br><span class="pt on"></span>Conectado por USB`; }
+  else if(ST.st==="lendo") d.innerHTML='<span class="pt on"></span>lendo o aparelho…';
+  else if(ST.st==="erro") d.innerHTML='<span class="pt"></span>aparelho sem leitura';
+  else d.innerHTML='<span class="pt"></span>nenhum aparelho no cabo';
+}
+function telaAp(){
+  if(!temApi()&&ST.st==="procurando") return `<div class="box vazio"><h2>Abrindo…</h2></div>`;
+  if(ST.st==="procurando"||ST.st==="sem") return `<div class="box vazio"><h2>Ligue o aparelho no cabo</h2><p>Desbloqueie a tela e toque em <b>Confiar</b>. A leitura começa sozinha.</p></div>`;
+  if(ST.st==="lendo") return `<div class="box vazio"><h2>Lendo o aparelho…</h2><p>Se aparecer “Confiar neste computador?”, toque em Confiar e digite o código do aparelho.</p></div>`;
+  if(ST.st==="erro") return `<div class="box"><h2 style="margin-top:0">Não consegui ler</h2><p>${esc(ST.erro)}</p><div class="acoes">${ST.cod==="sem_driver"?'<button class="btn" data-ac="loja">Abrir a Microsoft Store (Apple Devices)</button>':""}<button class="btn gh" data-ac="denovo">Tentar de novo</button></div></div>`;
+  const r=ST.rel,a=r.aparelho||{},b=r.bateria||{},id=String(a.identificador||"");
+  const capa=cap(a.armazenamento_total),livre=a.armazenamento_livre;
+  const usado=(a.armazenamento_total&&livre!=null)?Math.max(0,a.armazenamento_total-livre):null;
+  const pUso=usado!=null?100*usado/a.armazenamento_total:null;
+  const ativ=a.ativacao==="Activated"?"Ativado":a.ativacao==="Unactivated"?"Não ativado":(a.ativacao||"—");
+  const busc=a.buscar===true?"Ativado":a.buscar===false?"Desativado":"não informado";
+  const sau=b.saude_pct,corB=sau==null?"#c7c7cc":sau>=80?"var(--ok)":sau>=75?"var(--warn)":"var(--bad)";
+  const estB=sau==null?"Sem número":sau>=80?"Normal":"Manutenção";
+  let carga=b.carregando===true?"Carregando":b.no_carregador===true?"No carregador":"Na bateria"; if(b.porcentagem!=null) carga+=" · "+b.porcentagem+"%";
+  const L=[["Versão do iOS",a.ios?a.ios+(a.build?" ("+a.build+")":""):null],["Nº de série",a.serie],["IMEI",a.imei],["IMEI 2",a.imei2],["Identificador",id],["Número de modelo",a.modelo],["Região",a.regiao],["Nome",a.nome]].filter(x=>x[1]);
+  const res=[["Informações básicas",a.serie?"Normal":"Incompleto",a.serie?"ok":"wa"],["Bateria",sau==null?"Sem número":estB+" ("+pct(sau)+"%)",sau!=null&&sau>=80?"ok":"wa"],["Ativação",ativ==="Ativado"?"Normal":ativ,ativ==="Ativado"?"ok":"mau"],["Buscar iPhone",busc,busc==="Desativado"?"ok":"wa"]];
+  const av=[];
+  if(ativ!=="Ativado") av.push("Aparelho não ativado ou em Bloqueio de Ativação: registre na OS. A iFix Go não remove bloqueio; só o dono, entrando na conta, ou a Apple, com comprovante de compra.");
+  if(busc==="Ativado") av.push("Buscar iPhone ativado: confirme que o aparelho é do cliente. Se o reparo exigir, o próprio cliente desativa.");
+  if(sau!=null&&sau<80) av.push("Saúde abaixo de 80%: troca de bateria recomendada.");
+  return `<div class="box top"><b>${esc(nomeDe(id))}${capa?" · "+esc(capa):""}</b><span class="acoes">
+      <button class="btn gh" data-ac="panics">Ler panics</button>
+      <button class="btn" data-ac="salvar">${ST.salvo?"Relatório salvo":"Salvar relatório"}</button><span class="pill">${esc(carga)}</span></span></div>
+    <div class="g"><div class="box meio"><div class="fone"><i></i>${r.papel_de_parede?`<img src="${r.papel_de_parede}" alt="">`:'<div class="sem">sem imagem<br>da tela</div>'}</div>
+      <table>${L.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join("")}
+      <tr><td>Ativação</td><td class="${ativ==="Ativado"?"ok":"mau"}">${esc(ativ)}</td></tr><tr><td>Buscar iPhone</td><td class="${busc==="Desativado"?"ok":"wa"}">${esc(busc)}</td></tr></table></div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="box ring"><div><small>Saúde da bateria</small><br><b class="${sau!=null&&sau>=80?"ok":"wa"}" style="font-size:22px">${estB}</b><br><small>Ciclos: ${b.ciclos??"—"}${b.capacidade_atual_mah&&b.capacidade_projeto_mah?" · "+b.capacidade_atual_mah+"/"+b.capacidade_projeto_mah+" mAh":""}${b.temperatura_c?" · "+pct(b.temperatura_c)+" °C":""}</small></div>${anel(sau,corB,sau==null?"—":pct(sau)+"%")}</div>
+      ${capa?`<div class="box ring"><div><small>Armazenamento</small><br><b>${usado!=null?"Usado "+gb(usado)+" · livre "+gb(livre):capa}</b>${a.armazenamento_liberavel?`<br><small>+ ${gb(a.armazenamento_liberavel)} que o iPhone pode liberar sozinho</small>`:""}</div>${anel(pUso,"#3b82f6",capa)}</div>`:""}
+      <div class="box res">${res.map(x=>`<div><span>${esc(x[0])}</span><b class="${x[2]}">${esc(x[1])}</b></div>`).join("")}</div>
+    </div></div>
+    ${av.length?`<p class="nota">${av.map(esc).join("<br>")}</p>`:""}
+    <p class="nota"><b>Peças e histórico:</b> o cabo não entrega essa lista. Confira no aparelho, em Ajustes › Geral › Sobre › Peças e Histórico de Serviço, e anote na OS qualquer “Peça desconhecida”.</p>
+    <div class="log">${(r.registro||[]).map(x=>esc("["+x[0]+"] "+x[1])).join("\n")}</div>`;
+}
+function analisa(txt){
+  const p=lePanic(txt); if(!p) return null;
+  const dica=ST.rel&&/iPad/.test(String((ST.rel.aparelho||{}).classe||""))?"ipad":"iphone";
+  const dev=aparelhoDoPanic(txt)||dica, lista=dev==="mac"?PANICS_MB:PANICS_IP, ach=[];
+  for(const r of lista){ const m=p.miolo.match(r[0]); if(m) ach.push({t:r[1],g:r[2],trecho:m[0]}); }
+  return {p,ach:ach.slice(0,3),cod:achaErroRestore(p.bruto)};
+}
+function cartaoPanic(txt,rot){
+  const a=analisa(txt); if(!a) return '<p class="nota">Arquivo vazio.</p>';
+  const p=a.p,lidos=[];
+  if(p.produto) lidos.push(p.produto); if(p.so) lidos.push(p.so);
+  if(p.servico) lidos.push("travou em "+p.servico+(p.segundos?" por "+p.segundos+" s":""));
+  if(p.sensores.length) lidos.push("sensor"+(p.sensores.length>1?"es":"")+" "+p.sensores.join(", "));
+  let h=`<div class="box" style="margin-top:12px"><b style="font-size:17px">${esc(rot||"Panic")}</b>`+
+    (p.titulo?`<p style="font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;word-break:break-word">${esc(p.titulo)}</p>`:"")+
+    (lidos.length?`<p class="nota" style="margin-top:0">Li: ${esc(lidos.join(" · "))}</p>`:"");
+  if(a.cod) h+=`<div class="ach"><b>${esc(a.cod.e.t)}</b><p style="margin:6px 0 0">${esc(a.cod.e.g)}</p></div>`;
+  if(a.ach.length) a.ach.forEach((x,k)=>{ h+=`<div class="ach${k?" b":""}"><b>${esc(x.t)}</b><br><small>No log: “${esc(x.trecho)}”</small><p style="margin:6px 0 0">${esc(x.g)}</p></div>`; });
+  else if(!a.cod) h+=`<p class="nota">Nenhum padrão conhecido bateu. Procure no texto o sensor, o serviço ou o chip citado e siga por ele.</p>`;
+  return h+`<details style="margin-top:10px"><summary style="cursor:pointer">Ver o texto do panic</summary><pre>${esc(String(p.miolo).slice(0,12000))}</pre></details></div>`;
+}
+function telaPn(){
+  let h=`<div class="box"><b style="font-size:17px">Leitor de panic full</b><p style="margin:4px 0 10px">Aponta a peça ou o circuito pelo que está escrito no log. Os panics são copiados sem apagar nada do aparelho do cliente.</p>
+    <div class="acoes"><button class="btn" data-ac="panics" ${ST.serial&&ST.st==="lido"?"":"disabled"}>${ST.panSt==="lendo"?"Copiando…":"Copiar panics do aparelho"}</button>
+    <label class="btn gh">Abrir arquivo .ips<input type="file" id="arq" accept=".ips,.txt,.panic,.json,.log" hidden></label></div>
+    <textarea id="cola" placeholder="ou cole aqui o texto do panic"></textarea>
+    <div style="margin-top:8px"><button class="btn gh" data-ac="cola">Analisar texto colado</button></div></div>`;
+  if(ST.panSt==="erro") h+=`<p class="nota mau">${esc(ST.erroPan||"Não consegui copiar os panics.")}</p>`;
+  if(ST.pan){
+    if(!ST.pan.length) h+=`<p class="nota">Nenhum panic log no aparelho — o que já indica que ele não está entrando em panic.</p>`;
+    else { h+=`<div class="lista">${ST.pan.map((x,i)=>`<button data-psel="${i}" class="${i===ST.panSel?"on":""}">${esc(x.quando||x.arquivo)}</button>`).join("")}</div>`;
+           const x=ST.pan[ST.panSel]; if(x) h+=cartaoPanic(x.texto,x.arquivo); }
+  }
+  if(ST.colado) h+=cartaoPanic(ST.colado.texto,ST.colado.nome);
+  return h;
+}
+function pinta(){
+  pintaDev();
+  document.querySelectorAll("[data-aba]").forEach(b=>b.classList.toggle("on",b.dataset.aba===ST.aba));
+  $("main").innerHTML = ST.aba==="ap"
+    ? `<h1>Aparelho e bateria</h1><p class="h1sub">iOS, série, bateria, armazenamento, ativação e Buscar iPhone.</p>`+telaAp()
+    : `<h1>Panic full</h1><p class="h1sub">Do aparelho no cabo, de um arquivo .ips ou do texto colado.</p>`+telaPn();
+}
+function copiaPanics(){
+  if(!ST.serial) return;
+  ST.panSt="lendo"; ST.aba="pn"; pinta();
+  chama("panics",ST.serial).then(r=>{ if(r.ok){ ST.pan=r.dados; ST.panSel=0; ST.panSt=""; } else { ST.panSt="erro"; ST.erroPan=r.msg; } pinta(); });
+}
+document.addEventListener("click",e=>{
+  const ab=e.target.closest("[data-aba]"); if(ab){ ST.aba=ab.dataset.aba; pinta(); return; }
+  const ps=e.target.closest("[data-psel]"); if(ps){ ST.panSel=+ps.dataset.psel; pinta(); return; }
+  const ac=e.target.closest("[data-ac]"); if(!ac) return;
+  const k=ac.dataset.ac;
+  if(k==="denovo"){ if(ST.serial) ler(ST.serial); else { ST.st="procurando"; pinta(); } }
+  else if(k==="loja") chama("abrir_loja_apple");
+  else if(k==="panics") copiaPanics();
+  else if(k==="cola"){ const t=$("cola").value; if(t.trim()){ ST.colado={nome:"Texto colado",texto:t}; pinta(); } }
+  else if(k==="salvar"&&ST.rel){ const x=Object.assign({},ST.rel); delete x.papel_de_parede;
+    chama("salvar_relatorio",JSON.stringify(x)).then(q=>{ if(q.ok&&q.dados){ ST.salvo=q.dados; pinta(); } }); }
+});
+document.addEventListener("change",e=>{
+  if(e.target.id==="arq"&&e.target.files&&e.target.files[0]){ const f=e.target.files[0]; f.text().then(t=>{ ST.colado={nome:f.name,texto:t}; pinta(); }); }
+});
+window.addEventListener("pywebviewready",()=>{
+  chama("versao").then(r=>{ if(r.ok) $("ver").textContent="iFix Go Bancada "+r.dados.versao; });
+  ST.st="sem"; pinta(); vigia();
+});
+pinta();
+</script>
+</body></html>

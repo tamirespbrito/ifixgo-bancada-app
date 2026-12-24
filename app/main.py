@@ -2,9 +2,9 @@
 """
 iFix Go Bancada · programa para Mac e Windows.
 
-Abre a Bancada da iFix Go (ifixgo.com.br/bancada) numa janela própria, direto na tela
-"Aparelho no cabo", e dá à página acesso ao iPhone/iPad no cabo (window.pywebview.api). A tela é a do site: quando o
-site é atualizado, o programa já mostra a versão nova, sem reinstalar.
+Programa independente: a tela vem dentro dele (app/offline.html, um arquivo só, com o
+leitor de panic full embutido). Não depende do site, da Bancada nem do Academy, não pede
+login e funciona sem internet. A página fala com o aparelho pelo window.pywebview.api.
 
 Só lê o aparelho: não restaura, não instala nada nele, não apaga panic logs e não mexe
 em Buscar iPhone nem em Bloqueio de Ativação.
@@ -14,16 +14,13 @@ import os
 import platform
 import sys
 import time
-import urllib.request
 import webbrowser
 
 import webview
 
 import leitor
 
-VERSAO = "1.0.2"
-SITE = os.environ.get("IFG_SITE", "https://ifixgo.com.br")
-INICIO = SITE + "/bancada/?app=" + VERSAO
+VERSAO = "1.1.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -99,19 +96,10 @@ class Api:
         return _resp(faz)
 
 
-def tem_internet():
-    try:
-        urllib.request.urlopen(SITE + "/versao.txt", timeout=6).read(64)
-        return True
-    except Exception:
-        return False
-
-
 def main():
-    url = INICIO if tem_internet() else recurso("offline.html")
+    url = recurso("offline.html")   # a tela do programa, embutida nele
     webview.create_window("iFix Go Bancada", url, js_api=Api(), width=1320, height=880,
                           min_size=(980, 660), background_color="#0f0d16")
-    # private_mode=False guarda o login do Academy entre uma abertura e outra
     webview.start(private_mode=False, storage_path=pasta_dados())
 
 
