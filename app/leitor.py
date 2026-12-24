@@ -133,6 +133,18 @@ async def le_aparelho(serial=None):
         except Exception as e:
             log.append(("INFO", "Fundo de tela indisponível (%s)" % type(e).__name__))
 
+        # Espaço: o TotalDataAvailable conta como livre o que o iPhone ainda pode apagar sozinho
+        # (cache, fotos otimizadas do iCloud). O Ajustes mostra o livre de verdade, que vem no
+        # AmountDataAvailable. Mando os dois e todos os números do disco para conferência.
+        disco_num = {k: v for k, v in (disco or {}).items()
+                     if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        livre_real = _num(disco, "AmountDataAvailable")
+        livre_total = _num(disco, "TotalDataAvailable")
+        if livre_real is not None or livre_total is not None:
+            log.append(("INFO", "Disco: livre %s GB · livre + liberável %s GB" % (
+                "?" if livre_real is None else round(livre_real / 1e9, 1),
+                "?" if livre_total is None else round(livre_total / 1e9, 1))))
+
         buscar = _bool(fmip.get("IsAssociated")) if isinstance(fmip, dict) else None
         log.append(("INFO", "Buscar iPhone: %s" % ({True: "ativado", False: "desativado"}.get(buscar, "não informado"))))
 
@@ -156,7 +168,9 @@ async def le_aparelho(serial=None):
                 "cor": info.get("DeviceColor"),
                 "classe": info.get("DeviceClass"),
                 "armazenamento_total": _num(disco, "TotalDiskCapacity") or info.get("TotalDiskCapacity"),
-                "armazenamento_livre": _num(disco, "TotalDataAvailable"),
+                "armazenamento_livre": livre_real if livre_real is not None else livre_total,
+                "armazenamento_liberavel": (livre_total - livre_real) if (livre_real is not None and livre_total is not None and livre_total > livre_real) else None,
+                "disco": disco_num,
                 "armazenamento_dados": _num(disco, "TotalDataCapacity"),
             },
             "bateria": {

@@ -21,7 +21,7 @@ import webview
 
 import leitor
 
-VERSAO = "1.0.0"
+VERSAO = "1.0.1"
 SITE = os.environ.get("IFG_SITE", "https://ifixgo.com.br")
 INICIO = SITE + "/academy/?tela=analis&app=" + VERSAO
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
