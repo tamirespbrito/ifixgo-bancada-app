@@ -44,7 +44,7 @@ jobs:
           pyinstaller --noconfirm --windowed --name "iFix Go Bancada" \
             --icon build/icone.icns \
             --osx-bundle-identifier br.com.ifixgo.analisador \
-            --add-data "app/offline.html:." \
+            --add-data "app/offline.html:." --add-data "app/logo.png:." \
             --collect-all pymobiledevice3 --collect-all webview \
             --paths app app/main.py
           cd dist && ditto -c -k --sequesterRsrc --keepParent "iFix Go Bancada.app" "../iFixGo-Bancada-${{ matrix.nome }}.zip"
@@ -54,7 +54,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --windowed --onefile --name "iFix Go Bancada" \
             --icon build/icone.ico \
-            --add-data "app/offline.html;." \
+            --add-data "app/offline.html;." --add-data "app/logo.png;." \
             --collect-all pymobiledevice3 --collect-all webview \
             --paths app app/main.py
           cd dist && 7z a "../iFixGo-Bancada-Windows.zip" "iFix Go Bancada.exe"

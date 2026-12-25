@@ -267,3 +267,479 @@ async def le_panics(serial=None, quantos=8):
 
 def roda(coro):
     return asyncio.run(coro)
+
+
+# ======================================================================= etapa 1
+# Testes pelo cabo, panics dos últimos 30 dias, ações (reiniciar, desligar, apagar
+# panics), apps instalados e registro do sistema ao vivo.
+
+import re as _re
+import threading as _th
+from datetime import datetime as _dt, timedelta as _td
+
+# classes do IORegistry que, quando existem, mostram que a peça foi reconhecida pela placa.
+# Ausência não quer dizer defeito: o nome muda por modelo, então fica "não confirmado".
+IOREG_PECAS = {
+    "faceid": ["ApplePearlSEPDriver"],
+    "touchid": ["AppleMesaSEPDriver"],
+    "nfc": ["AppleStockholmControl"],
+    "cameras": ["AppleH16CamIn", "AppleH13CamIn", "AppleH10CamIn", "AppleH9CamIn", "AppleH6CamIn"],
+    "prox": ["AppleProxHIDEventDriver", "AppleSPUProxDriver"],
+    "luz": ["AppleALSColorSensor", "AppleSPUALSDriver", "AppleARMALS"],
+    "acel": ["AppleSPUAccelerometer", "AppleSPUHIDDriver"],
+    "giro": ["AppleSPUGyro", "AppleSPUHIDDriver"],
+    "bussola": ["AppleSPUCompass", "AppleSPUHIDDriver"],
+    "taptic": ["AppleHapticsSupportCallan", "AppleHapticsSupportLEAP", "AppleVibratorHapticsSupport"],
+}
+
+_DATA_PANIC = _re.compile(r"(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(\d{2})")
+
+
+async def _ioreg_tem(diag, classes):
+    for c in classes:
+        try:
+            r = await diag.ioregistry(ioclass=c)
+            if r:
+                return c
+        except Exception:
+            continue
+    return None
+
+
+async def lista_panics(ld, dias=30):
+    from pymobiledevice3.services.crash_reports import CrashReportsManager
+    cr = CrashReportsManager(ld)
+    try:
+        nomes = await cr.ls("/", depth=-1)
+    finally:
+        await _fecha(cr, "aclose", "close")
+    lim = _dt.now() - _td(days=dias)
+    saida = []
+    for n in nomes:
+        b = n.rsplit("/", 1)[-1]
+        if "panic" not in b.lower():
+            continue
+        m = _DATA_PANIC.search(b)
+        quando = _dt(*map(int, m.groups())) if m else None
+        if quando and quando < lim:
+            continue
+        saida.append({"arquivo": b, "quando": quando.strftime("%d/%m/%Y %H:%M") if quando else None,
+                      "ts": quando.timestamp() if quando else 0})
+    saida.sort(key=lambda x: -x["ts"])
+    return saida
+
+
+async def testes_cabo(serial=None):
+    """Bateria de testes que dá para fazer só pelo cabo. Cada item: estado ok/atencao/falha/nc."""
+    from pymobiledevice3.services.diagnostics import DiagnosticsService
+    ld = await _conecta(serial)
+    itens, tec = [], {}
+    def add(i, t, est, val, det=""):
+        itens.append({"id": i, "titulo": t, "estado": est, "valor": val, "detalhe": det})
+    try:
+        info = dict(ld.all_values or {})
+        add("usb", "Comunicação USB", "ok", "OK", "Pareado e respondendo pelo cabo.")
+        bat = await _opcional(ld.get_value, "com.apple.mobile.battery") or {}
+        disco = await _opcional(ld.get_value, "com.apple.disk_usage") or {}
+        fmip = await _opcional(ld.get_value, "com.apple.fmip") or {}
+        diag = DiagnosticsService(ld)
+        io = {}
+        try:
+            io = await diag.get_battery() or {}
+        except Exception:
+            pass
+        bd = io.get("BatteryData") if isinstance(io.get("BatteryData"), dict) else {}
+        proj = _num(io, "DesignCapacity") or _num(bd, "DesignCapacity")
+        atual = _num(io, "AppleRawMaxCapacity", "NominalChargeCapacity") or _num(bd, "NominalChargeCapacity")
+        cic = _num(io, "CycleCount") or _num(bd, "CycleCount")
+        sau = round(atual / proj * 100, 1) if (proj and atual) else None
+        if sau is None:
+            add("bat", "Saúde da bateria", "nc", "Sem número", "O aparelho não informou capacidade: bateria não original ou não reconhecida, ou iOS que não entrega pelo cabo.")
+        else:
+            add("bat", "Saúde da bateria", "ok" if sau >= 80 else "atencao", "%s%% · %s ciclos" % (str(sau).replace(".", ","), cic if cic is not None else "?"),
+                "Abaixo de 80% a troca é recomendada.")
+        ad = io.get("AdapterDetails") if isinstance(io.get("AdapterDetails"), dict) else {}
+        if io.get("IsCharging"):
+            add("carga", "Carga", "ok", "Carregando" + (" (%s W)" % ad.get("Watts") if ad.get("Watts") else ""), "")
+        elif io.get("ExternalConnected"):
+            add("carga", "Carga", "atencao", "Conectado, sem carregar", "Pode ser Carregamento Otimizado, bateria cheia ou temperatura.")
+        else:
+            add("carga", "Carga", "info", "Na bateria", "Ligue num carregador para testar a entrada de carga.")
+        t = _num(io, "Temperature") or _num(bd, "Temperature")
+        if t:
+            tc = round(t / 100, 1)
+            add("temp", "Temperatura", "ok" if tc < 40 else "atencao", ("%s °C" % tc).replace(".", ","), "")
+        else:
+            add("temp", "Temperatura", "nc", "Não informada", "Este aparelho não informa a temperatura pelo cabo.")
+        tot, livre = _num(disco, "TotalDataCapacity"), _num(disco, "AmountDataAvailable") or _num(disco, "TotalDataAvailable")
+        if tot and livre is not None:
+            pl = livre / tot * 100
+            add("disco", "Armazenamento", "ok" if pl >= 10 else "atencao", ("%.1f GB livres" % (livre / 1e9)).replace(".", ","),
+                "Com menos de 10% livre o iOS fica lento e pode falhar atualização.")
+        bb = info.get("BasebandVersion")
+        add("baseband", "Modem (baseband)", "ok" if bb else "falha", "Detectado" if bb else "Sem resposta",
+            ("Versão " + bb) if bb else "Sem versão do modem: suspeite do baseband (sem IMEI/sem serviço).")
+        imei = info.get("InternationalMobileEquipmentIdentity")
+        add("imei", "IMEI", "ok" if imei else ("info" if info.get("DeviceClass") == "iPad" else "falha"),
+            "Presente" if imei else "Ausente", "" if imei else "Sem IMEI: problema de baseband ou modelo sem celular.")
+        sim = str(info.get("SIMStatus") or "")
+        if sim:
+            add("sim", "SIM", "ok" if "Ready" in sim else "atencao",
+                "SIM pronto" if "Ready" in sim else ("Sem SIM" if "Absent" in sim or "NotInserted" in sim else sim.replace("kCTSIMSupportSIMStatus", "")), "")
+        else:
+            add("sim", "SIM", "nc", "Não informado", "")
+        add("wifi", "Wi-Fi", "ok" if info.get("WiFiAddress") else "falha", "Detectado" if info.get("WiFiAddress") else "Sem endereço",
+            "" if info.get("WiFiAddress") else "Sem endereço Wi-Fi: chip Wi-Fi/BT não respondeu.")
+        add("bt", "Bluetooth", "ok" if info.get("BluetoothAddress") else "falha", "Detectado" if info.get("BluetoothAddress") else "Sem endereço", "")
+        pecas = {}
+        for k, cl in IOREG_PECAS.items():
+            achou = await _ioreg_tem(diag, cl)
+            pecas[k] = achou
+        tec["ioreg"] = pecas
+        rot = [("cameras", "Câmeras"), ("faceid", "Face ID"), ("touchid", "Touch ID"), ("prox", "Sensor de proximidade"),
+               ("luz", "Sensor de luz"), ("acel", "Acelerômetro"), ("giro", "Giroscópio"), ("bussola", "Bússola"),
+               ("nfc", "NFC"), ("taptic", "Taptic Engine")]
+        for k, t2 in rot:
+            if k == "touchid" and not pecas.get(k):
+                continue
+            if k == "faceid" and not pecas.get(k) and pecas.get("touchid"):
+                continue
+            add(k, t2, "ok" if pecas.get(k) else "nc", "Detectado" if pecas.get(k) else "Não confirmado",
+                "A placa reconheceu a peça." if pecas.get(k) else "Não deu para confirmar pelo cabo neste modelo: teste no aparelho.")
+        add("tela", "Tela", "info", "Conferir no aparelho", "Toque, True Tone e Peças e Histórico de Serviço: confira em Ajustes.")
+        at = info.get("ActivationState")
+        add("ativ", "Ativação", "ok" if at == "Activated" else "falha", "Ativado" if at == "Activated" else (at or "?"),
+            "" if at == "Activated" else "Não ativado ou em Bloqueio de Ativação: registre na OS. A iFix Go não remove bloqueio.")
+        bu = fmip.get("IsAssociated") if isinstance(fmip, dict) else None
+        add("buscar", "Buscar iPhone", "atencao" if bu else ("ok" if bu is False else "nc"),
+            "Ativado" if bu else ("Desativado" if bu is False else "Não informado"),
+            "Confirme que o aparelho é do cliente. Se o reparo exigir, o próprio cliente desativa." if bu else "")
+        try:
+            pans = await lista_panics(ld, 30)
+        except Exception:
+            pans = None
+        if pans is None:
+            add("panics", "Reinícios (panics)", "nc", "Não lidos", "")
+        else:
+            add("panics", "Reinícios (panics)", "ok" if not pans else ("atencao" if len(pans) <= 2 else "falha"),
+                "Nenhum em 30 dias" if not pans else "%d em 30 dias" % len(pans), "Abra Panic full para ver a causa provável de cada um.")
+        await _fecha(diag, "close", "aclose")
+        tec.update({"modelo": info.get("ProductType"), "ios": info.get("ProductVersion"), "build": info.get("BuildVersion"),
+                    "chaves_bateria": sorted(list(io.keys()))[:80], "chaves_disco": {k: v for k, v in disco.items() if isinstance(v, (int, float))}})
+        return {"itens": itens, "tecnico": tec, "panics": pans or []}
+    finally:
+        await _fecha(ld, "close", "aclose")
+
+
+async def acao(serial, qual):
+    from pymobiledevice3.services.diagnostics import DiagnosticsService
+    ld = await _conecta(serial)
+    try:
+        d = DiagnosticsService(ld)
+        if qual == "reiniciar":
+            await d.restart()
+        elif qual == "desligar":
+            await d.shutdown()
+        else:
+            raise ErroLeitura("acao", "Ação desconhecida.")
+        return True
+    finally:
+        await _fecha(ld, "close", "aclose")
+
+
+async def apagar_panics(serial=None):
+    """Apaga do aparelho só os registros de panic (a tela pede confirmação antes)."""
+    from pymobiledevice3.services.crash_reports import CrashReportsManager
+    ld = await _conecta(serial)
+    try:
+        antes = len(await lista_panics(ld, 3650))
+        cr = CrashReportsManager(ld)
+        await cr.clear("/", match=r"(?i)panic")
+        await _fecha(cr, "aclose", "close")
+        return {"apagados": antes}
+    finally:
+        await _fecha(ld, "close", "aclose")
+
+
+async def lista_apps(serial=None):
+    from pymobiledevice3.services.installation_proxy import InstallationProxyService
+    ld = await _conecta(serial)
+    try:
+        ip = InstallationProxyService(lockdown=ld)
+        apps = await ip.get_apps(application_type="User", calculate_sizes=True)
+        await _fecha(ip, "close", "aclose")
+    finally:
+        await _fecha(ld, "close", "aclose")
+    out = []
+    for bid, a in (apps or {}).items():
+        tam = (a.get("StaticDiskUsage") or 0) + (a.get("DynamicDiskUsage") or 0)
+        out.append({"nome": a.get("CFBundleDisplayName") or a.get("CFBundleName") or bid, "id": bid,
+                    "versao": a.get("CFBundleShortVersionString") or a.get("CFBundleVersion"), "tamanho": tam or None})
+    out.sort(key=lambda x: str(x["nome"]).lower())
+    return out
+
+
+# ---- registro do sistema ao vivo (syslog), lido numa linha de execução própria
+SYSLOG = {"ativo": False, "linhas": [], "seq": 0, "erro": None, "fio": None}
+
+
+def syslog_iniciar(serial=None):
+    if SYSLOG["ativo"]:
+        return True
+    SYSLOG.update(ativo=True, erro=None)
+
+    def corre():
+        async def ler():
+            from pymobiledevice3.services.syslog import SyslogService
+            ld = await _conecta(serial)
+            try:
+                async for ln in SyslogService(ld).watch():
+                    if not SYSLOG["ativo"]:
+                        break
+                    if isinstance(ln, bytes):
+                        ln = ln.decode("utf-8", "replace")
+                    SYSLOG["seq"] += 1
+                    SYSLOG["linhas"].append((SYSLOG["seq"], ln[:600]))
+                    if len(SYSLOG["linhas"]) > 4000:
+                        del SYSLOG["linhas"][:1000]
+            finally:
+                await _fecha(ld, "close", "aclose")
+        try:
+            asyncio.run(ler())
+        except Exception as e:
+            SYSLOG["erro"] = "%s: %s" % (type(e).__name__, e)
+        SYSLOG["ativo"] = False
+    t = _th.Thread(target=corre, daemon=True)
+    SYSLOG["fio"] = t
+    t.start()
+    return True
+
+
+def syslog_parar():
+    SYSLOG["ativo"] = False
+    return True
+
+
+def syslog_ler(desde=0):
+    return {"ativo": SYSLOG["ativo"], "erro": SYSLOG["erro"],
+            "linhas": [l for l in SYSLOG["linhas"] if l[0] > desde][-800:]}
+
+
+# ======================================================================= tarefas longas
+# Backup, fotos e firmware rodam numa linha de execução própria; a tela pergunta o andamento.
+TAREFA = {"tipo": None, "ativo": False, "pct": 0, "msg": "", "erro": None, "fim": None, "log": [], "parar": False}
+
+
+def _tlog(msg):
+    TAREFA["msg"] = msg
+    TAREFA["log"].append(time.strftime("%H:%M:%S ") + msg)
+    del TAREFA["log"][:-300]
+
+
+def tarefa_estado():
+    return {k: TAREFA[k] for k in ("tipo", "ativo", "pct", "msg", "erro", "fim")} | {"log": TAREFA["log"][-60:]}
+
+
+def tarefa_parar():
+    TAREFA["parar"] = True
+    return True
+
+
+def _inicia(tipo, coro_fn):
+    if TAREFA["ativo"]:
+        raise ErroLeitura("ocupado", "Já tem uma tarefa rodando (%s). Espere terminar." % TAREFA["tipo"])
+    TAREFA.update(tipo=tipo, ativo=True, pct=0, msg="Começando…", erro=None, fim=None, log=[], parar=False)
+
+    def corre():
+        try:
+            TAREFA["fim"] = asyncio.run(coro_fn())
+            if TAREFA["pct"] < 100 and not TAREFA["parar"]:
+                TAREFA["pct"] = 100
+        except ErroLeitura as e:
+            TAREFA["erro"] = e.msg
+        except Exception as e:
+            TAREFA["erro"] = "%s: %s" % (type(e).__name__, e)
+        if TAREFA["erro"]:
+            _tlog("Erro: " + TAREFA["erro"])
+        TAREFA["ativo"] = False
+    _th.Thread(target=corre, daemon=True).start()
+    return True
+
+
+def backup_iniciar(serial, pasta):
+    async def faz():
+        from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
+        ld = await _conecta(serial)
+        try:
+            _tlog("Backup completo em " + pasta + ". Deixe o aparelho desbloqueado e no cabo.")
+            mb = Mobilebackup2Service(ld)
+
+            def prog(p):
+                try:
+                    TAREFA["pct"] = round(float(p), 1)
+                    TAREFA["msg"] = "Copiando… %s%%" % str(TAREFA["pct"]).replace(".", ",")
+                except Exception:
+                    pass
+            await mb.backup(full=True, backup_directory=pasta, progress_callback=prog)
+            await _fecha(mb, "close", "aclose")
+            _tlog("Backup terminado.")
+            return {"pasta": os.path.join(pasta, ld.udid)}
+        finally:
+            await _fecha(ld, "close", "aclose")
+    os.makedirs(pasta, exist_ok=True)
+    return _inicia("backup", faz)
+
+
+def fotos_iniciar(serial, pasta):
+    async def faz():
+        from pymobiledevice3.services.afc import AfcService
+        ld = await _conecta(serial)
+        try:
+            afc = AfcService(ld)
+            _tlog("Contando fotos e vídeos…")
+            total = 0
+            async for _r, _d, arqs in afc.walk("/DCIM"):
+                total += len(arqs)
+            if not total:
+                _tlog("Nenhuma foto encontrada no rolo da câmera (DCIM). Se o cliente usa Fotos do iCloud com "
+                      "'Otimizar armazenamento', as originais estão na nuvem.")
+                return {"pasta": pasta, "copiados": 0}
+            feito = {"n": 0}
+
+            async def cb(_src, _dst):
+                feito["n"] += 1
+                TAREFA["pct"] = round(feito["n"] / total * 100, 1)
+                TAREFA["msg"] = "%d de %d arquivos" % (feito["n"], total)
+                if TAREFA["parar"]:
+                    raise ErroLeitura("parado", "Cópia interrompida: %d de %d arquivos já estão na pasta." % (feito["n"], total))
+            _tlog("%d arquivos. Copiando para %s" % (total, pasta))
+            await afc.pull("/DCIM", pasta, callback=cb, ignore_errors=True, progress_bar=False)
+            await _fecha(afc, "close", "aclose")
+            _tlog("Pronto: %d arquivos copiados." % feito["n"])
+            return {"pasta": os.path.join(pasta, "DCIM"), "copiados": feito["n"]}
+        finally:
+            await _fecha(ld, "close", "aclose")
+    os.makedirs(pasta, exist_ok=True)
+    return _inicia("fotos", faz)
+
+
+# ======================================================================= firmware
+IPSWME = "https://api.ipsw.me/v4/device/"
+
+
+def firmwares_assinados(identificador):
+    """Só versões que a Apple ainda assina (a lista vem do ipsw.me; o arquivo vem do servidor da Apple)."""
+    import requests
+    r = requests.get(IPSWME + identificador, params={"type": "ipsw"}, headers={"Accept": "application/json"}, timeout=30)
+    r.raise_for_status()
+    out = []
+    for f in r.json().get("firmwares", []):
+        if not f.get("signed"):
+            continue
+        url = f.get("url") or ""
+        if not (url.startswith("https://updates.cdn-apple.com/") or url.startswith("http://updates-http.cdn-apple.com/")
+                or ".apple.com/" in url):
+            continue
+        out.append({"versao": f.get("version"), "build": f.get("buildid"), "url": url, "tamanho": f.get("filesize"),
+                    "sha256": f.get("sha256sum"), "data": (f.get("releasedate") or "")[:10]})
+    return out
+
+
+def _baixa_ipsw(fw, pasta):
+    import hashlib
+    import requests
+    os.makedirs(pasta, exist_ok=True)
+    nome = fw["url"].split("/")[-1]
+    final = os.path.join(pasta, nome)
+    if os.path.isfile(final):
+        _tlog("Usando o arquivo já baixado: " + nome)
+        return final
+    parte = final + ".part"
+    ja = os.path.getsize(parte) if os.path.isfile(parte) else 0
+    cab = {"Range": "bytes=%d-" % ja} if ja else {}
+    _tlog("Baixando %s da Apple…" % nome)
+    with requests.get(fw["url"], headers=cab, stream=True, timeout=60) as r:
+        r.raise_for_status()
+        tot = int(r.headers.get("Content-Length") or 0) + (ja if r.status_code == 206 else 0)
+        modo = "ab" if r.status_code == 206 else "wb"
+        feito = ja if r.status_code == 206 else 0
+        with open(parte, modo) as f:
+            for bloco in r.iter_content(1 << 20):
+                if TAREFA["parar"]:
+                    raise ErroLeitura("parado", "Download pausado. Na próxima vez ele continua de onde parou.")
+                f.write(bloco)
+                feito += len(bloco)
+                if tot:
+                    TAREFA["pct"] = round(feito / tot * 60, 1)   # download = 0–60%
+                    TAREFA["msg"] = "Baixando %.1f de %.1f GB" % (feito / 1e9, tot / 1e9)
+    if fw.get("sha256"):
+        _tlog("Conferindo o arquivo (SHA-256)…")
+        h = hashlib.sha256()
+        with open(parte, "rb") as f:
+            for bloco in iter(lambda: f.read(1 << 22), b""):
+                h.update(bloco)
+        if h.hexdigest().lower() != fw["sha256"].lower():
+            os.remove(parte)
+            raise ErroLeitura("ipsw", "O arquivo baixado não confere com o da Apple e foi descartado. Tente de novo.")
+    os.replace(parte, final)
+    return final
+
+
+def firmware_iniciar(serial, fw, apagar, pasta):
+    """Atualiza (mantém dados) ou restaura (apaga tudo) com uma versão assinada pela Apple.
+    Não contorna Bloqueio de Ativação: depois de restaurar, o aparelho pede o Apple ID do dono se estiver vinculado."""
+    async def faz():
+        caminho = _baixa_ipsw(fw, pasta)
+        from ipsw_parser.ipsw import IPSW
+        from pymobiledevice3.restore.device import Device
+        from pymobiledevice3.restore.recovery import Behavior
+        from pymobiledevice3.restore.restore import Restore
+        import logging
+
+        class _H(logging.Handler):
+            def emit(self, rec):
+                try:
+                    m = rec.getMessage()
+                except Exception:
+                    return
+                if m:
+                    _tlog(m[:200])
+                    if TAREFA["pct"] < 98:
+                        TAREFA["pct"] = min(98, TAREFA["pct"] + 0.3)
+        h = _H(level=logging.INFO)
+        lg = logging.getLogger("pymobiledevice3")
+        lg.addHandler(h)
+        lg.setLevel(logging.INFO)
+        try:
+            ld = await _conecta(serial)
+            dev = Device(lockdown=ld)
+            await dev.get_is_image4_supported()
+            TAREFA["pct"] = 62
+            _tlog(("Restaurando (apaga tudo) para iOS %s…" if apagar else "Atualizando para iOS %s (mantém os dados)…") % fw["versao"])
+            await Restore(IPSW.create_from_path(caminho), dev, behavior=Behavior.Erase if apagar else Behavior.Update).update()
+            _tlog("Terminado. O aparelho vai reiniciar sozinho.")
+            return {"versao": fw["versao"]}
+        finally:
+            lg.removeHandler(h)
+    return _inicia("firmware", faz)
+
+
+async def entrar_recovery(serial=None):
+    ld = await _conecta(serial)
+    try:
+        await ld.enter_recovery()
+        return True
+    finally:
+        await _fecha(ld, "close", "aclose")
+
+
+def sair_recovery():
+    try:
+        from pymobiledevice3.irecv import IRecv
+        ir = IRecv(timeout=10)
+        ir.set_autoboot(True)
+        ir.reboot()
+        return True
+    except Exception as e:
+        raise ErroLeitura("recovery", "Não achei aparelho em modo Recovery (%s). No Windows isso pode exigir o driver libusb; "
+                                      "use o Apple Devices como alternativa." % type(e).__name__)

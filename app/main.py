@@ -6,8 +6,9 @@ Programa independente: a tela vem dentro dele (app/offline.html, um arquivo só,
 leitor de panic full embutido). Não depende do site, da Bancada nem do Academy, não pede
 login e funciona sem internet. A página fala com o aparelho pelo window.pywebview.api.
 
-Só lê o aparelho: não restaura, não instala nada nele, não apaga panic logs e não mexe
-em Buscar iPhone nem em Bloqueio de Ativação.
+Lê o aparelho e, quando o técnico confirma na tela, faz ações: reiniciar, desligar, apagar
+panic logs, backup, copiar fotos e atualizar/restaurar iOS com versão assinada pela Apple.
+Nunca mexe em Buscar iPhone nem contorna Bloqueio de Ativação.
 """
 import json
 import os
@@ -19,9 +20,21 @@ import webbrowser
 import webview
 
 import leitor
+import relatorio
 
-VERSAO = "1.4.5"
+VERSAO = "1.5.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
+
+
+def abre_no_sistema(caminho):
+    try:
+        if platform.system() == "Windows":
+            os.startfile(caminho)
+        elif platform.system() == "Darwin":
+            import subprocess
+            subprocess.Popen(["open", caminho])
+    except Exception:
+        pass
 
 
 def recurso(nome):
@@ -54,7 +67,7 @@ def _resp(fn):
 
 
 class Api:
-    """Tudo que a página pode pedir ao programa. Nada aqui escreve no aparelho."""
+    """Tudo que a página pode pedir ao programa. O que muda o aparelho só roda depois da confirmação na tela."""
 
     def versao(self):
         return {"ok": True, "dados": {"versao": VERSAO, "sistema": platform.system()}}
@@ -110,6 +123,138 @@ class Api:
             else:
                 webbrowser.open("https://apps.microsoft.com/detail/9np83lwlpz9k")
             return True
+        return _resp(faz)
+
+    # ---------------------------------------------------------------- 1.5: ferramentas
+    def testes(self, serial=None):
+        return _resp(lambda: leitor.roda(leitor.testes_cabo(serial)))
+
+    def _escolhe_arquivo(self, nome):
+        mesa = os.path.join(os.path.expanduser("~"), "Desktop")
+        r = webview.windows[0].create_file_dialog(webview.SAVE_DIALOG, directory=mesa if os.path.isdir(mesa) else "",
+                                                  save_filename=nome)
+        if not r:
+            return None
+        return r if isinstance(r, str) else r[0]
+
+    def _escolhe_pasta(self):
+        mesa = os.path.join(os.path.expanduser("~"), "Desktop")
+        r = webview.windows[0].create_file_dialog(webview.FOLDER_DIALOG, directory=mesa if os.path.isdir(mesa) else "")
+        if not r:
+            return None
+        return r if isinstance(r, str) else r[0]
+
+    def relatorio_pdf(self, texto):
+        def faz():
+            d = json.loads(texto)
+            a = d.get("aparelho") or {}
+            nome = "relatorio-ifixgo-%s-%s.pdf" % ((a.get("identificador") or "aparelho").replace(",", "-"),
+                                                   time.strftime("%Y%m%d-%H%M"))
+            c = self._escolhe_arquivo(nome)
+            if not c:
+                return None
+            if not c.lower().endswith(".pdf"):
+                c += ".pdf"
+            relatorio.gera(c, d, recurso("logo.png"))
+            abre_no_sistema(c)
+            return c
+        return _resp(faz)
+
+    def acao(self, qual, serial=None):
+        return _resp(lambda: leitor.roda(leitor.acao(serial, qual)))
+
+    def apagar_panics(self, serial=None):
+        return _resp(lambda: leitor.roda(leitor.apagar_panics(serial)))
+
+    def apps(self, serial=None):
+        return _resp(lambda: leitor.roda(leitor.lista_apps(serial)))
+
+    def syslog(self, comando, desde=0, serial=None):
+        def faz():
+            if comando == "iniciar":
+                return leitor.syslog_iniciar(serial)
+            if comando == "parar":
+                return leitor.syslog_parar()
+            return leitor.syslog_ler(int(desde or 0))
+        return _resp(faz)
+
+    def salvar_texto(self, nome, texto):
+        def faz():
+            c = self._escolhe_arquivo(nome)
+            if not c:
+                return None
+            with open(c, "w", encoding="utf-8") as f:
+                f.write(texto)
+            return c
+        return _resp(faz)
+
+    def backup(self, serial=None):
+        def faz():
+            p = self._escolhe_pasta()
+            if not p:
+                return None
+            leitor.backup_iniciar(serial, os.path.join(p, "Backup iFix Go"))
+            return p
+        return _resp(faz)
+
+    def fotos(self, serial=None):
+        def faz():
+            p = self._escolhe_pasta()
+            if not p:
+                return None
+            leitor.fotos_iniciar(serial, os.path.join(p, "Fotos iFix Go " + time.strftime("%Y-%m-%d %H%M")))
+            return p
+        return _resp(faz)
+
+    def tarefa(self, comando="estado"):
+        def faz():
+            if comando == "parar":
+                return leitor.tarefa_parar()
+            if comando == "abrir":
+                f = leitor.TAREFA.get("fim") or {}
+                if f.get("pasta"):
+                    abre_no_sistema(f["pasta"])
+                return True
+            return leitor.tarefa_estado()
+        return _resp(faz)
+
+    def firmwares(self, identificador):
+        return _resp(lambda: leitor.firmwares_assinados(identificador))
+
+    def firmware(self, texto_fw, apagar=False, serial=None):
+        def faz():
+            fw = json.loads(texto_fw)
+            pasta = os.path.join(pasta_dados(), "ipsw")
+            return leitor.firmware_iniciar(serial, fw, bool(apagar), pasta)
+        return _resp(faz)
+
+    def recovery(self, comando, serial=None):
+        def faz():
+            if comando == "entrar":
+                return leitor.roda(leitor.entrar_recovery(serial))
+            return leitor.sair_recovery()
+        return _resp(faz)
+
+    # histórico de entrada e saída dos aparelhos, guardado só neste computador
+    def historico(self, comando="ler", texto=None):
+        def faz():
+            arq = os.path.join(pasta_dados(), "historico.json")
+            try:
+                with open(arq, encoding="utf-8") as f:
+                    lst = json.load(f)
+            except Exception:
+                lst = []
+            if comando == "ler":
+                return lst
+            if comando == "salvar":
+                e = json.loads(texto)
+                e.setdefault("id", "%d" % (time.time() * 1000))
+                lst = [x for x in lst if x.get("id") != e["id"]] + [e]
+            elif comando == "apagar":
+                lst = [x for x in lst if x.get("id") != texto]
+            with open(arq, "w", encoding="utf-8") as f:
+                json.dump(lst[-3000:], f, ensure_ascii=False)
+            return lst
         return _resp(faz)
 
 
