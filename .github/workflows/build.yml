@@ -82,3 +82,11 @@ jobs:
           name: iFix Go Bancada ${{ env.VERSAO }}
           make_latest: true
           files: iFixGo-Bancada-${{ matrix.nome }}.zip
+      - name: Guardar a edição da empresa (rascunho, não aparece em público)
+        if: matrix.edicao == 'empresa'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: empresa-v${{ env.VERSAO }}
+          name: iFix Go Bancada ${{ env.VERSAO }} (empresa)
+          draft: true
+          files: iFixGo-Bancada-${{ matrix.nome }}.zip
