@@ -312,7 +312,9 @@ const temApi=()=>!!(window.pywebview&&window.pywebview.api);
 const ST={aba:"ap",st:"procurando",serial:null,rel:null,erro:null,cod:null,lendo:false,salvo:"",pan:null,panSel:0,panSt:"",colado:null};
 function chama(f,...a){
   if(!temApi()) return Promise.resolve({ok:false,msg:"Abra pelo programa iFix Go Bancada."});
-  try{ return Promise.resolve(window.pywebview.api[f](...a)).then(r=>r||{ok:false,msg:"Sem resposta."}).catch(e=>({ok:false,msg:String(e&&e.message||e)})); }
+  const lento=["backup","fotos","firmware","coleta","arquivos_baixar","relatorio_pdf","salvar_texto","salvar_relatorio","guiado"].includes(f);
+  try{ const p=Promise.resolve(window.pywebview.api[f](...a)).then(r=>r||{ok:false,msg:"Sem resposta."}).catch(e=>({ok:false,msg:String(e&&e.message||e)}));
+    return lento?p:Promise.race([p,new Promise(r=>setTimeout(()=>r({ok:false,msg:"O aparelho demorou mais de 2 minutos para responder ("+f+"). Desconecte, conecte de novo e tente outra vez."}),120000))]); }
   catch(e){ return Promise.resolve({ok:false,msg:String(e&&e.message||e)}); }
 }
 const gb=n=>{ if(n==null) return null; const g=n/1e9; return g>=1000?(g/1000).toFixed(1).replace(".",",")+" TB":g.toFixed(1).replace(".",",").replace(/,0$/,"")+" GB"; };
@@ -1267,7 +1269,7 @@ setInterval(()=>{
   if(!(ST.st==="lido"&&ST.serial)||feito===ST.serial||emCurso) return;
   if(window.X15&&X.tar&&X.tar.ativo) return;           // não atrapalha backup/firmware
   feito=ST.serial; emCurso=true;
-  window.X15roda();
+  window.X15roda(); if(ST.aba==="ap") pinta(true);
   const fim=()=>{ if(X.tstSt==="lendo") return setTimeout(fim,500);
     X.pecSt="lendo"; chama("pecas",ST.serial).then(r=>{ if(r.ok){ X.pecas=r.dados; X.pecSt=""; } else { X.pecSt="erro"; X.pecErr=r.msg; } emCurso=false; if(["ap","pecas"].includes(ST.aba)) pinta(true); }); };
   setTimeout(fim,800);
@@ -1275,7 +1277,8 @@ setInterval(()=>{
 window.X15resumo=function(){
   if(!(ST.st==="lido"&&ST.serial)) return "";
   if(X.tstSt==="lendo") return `<div class="box" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><b>Rodando os testes pelo cabo…</b><span class="nota" style="margin:0">automático ao conectar, sem mexer no aparelho</span></div>`;
-  if(!X.tst) return "";
+  if(X.tstSt==="erro") return `<div class="box" style="margin-bottom:12px;border:1px solid var(--bad)"><div class="top" style="margin:0"><b style="font-size:17px;color:var(--bad)">Os testes automáticos não rodaram</b><button class="btn gh" data-x="autoDeNovo">Tentar de novo</button></div><p class="nota" style="color:var(--ink)">${esc(X.tstErr||"sem mensagem")}</p></div>`;
+  if(!X.tst) return `<div class="box" style="margin-bottom:12px"><b>Preparando os testes automáticos…</b></div>`;
   const it=X.tst.itens, c={}; it.forEach(i=>c[i.estado]=(c[i.estado]||0)+1);
   const prob=it.filter(i=>i.estado==="falha"||i.estado==="atencao");
   (X.pecas&&X.pecas.pecas||[]).filter(p=>p.estado==="falha").forEach(p=>prob.push({titulo:p.nome,valor:p.valor,estado:"falha"}));
@@ -1285,6 +1288,7 @@ window.X15resumo=function(){
    <div class="acoes"><span class="nota" style="margin:0">${c.ok||0} OK · ${c.rec||0} reconhecidas · ${c.atencao||0} atenção · ${c.falha||0} falha</span><button class="btn gh" data-aba2="tst">Ver testes</button></div></div>
    ${prob.length?`<div style="margin-top:8px">${prob.map(p=>`<div class="bl"><span>${esc(p.titulo)}</span><b style="color:${cor[p.estado]}">${esc(p.valor)}</b></div>`).join("")}</div>`:""}</div>`;
 };
+document.addEventListener("click",e=>{ if(e.target.closest('[data-x="autoDeNovo"]')){ feito=null; X.tst=null; X.tstSt=""; pinta(true); return; } });
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-aba2]"); if(b){ const n=document.querySelector(`nav [data-aba="${b.dataset.aba2}"]`); if(n) n.click(); } });
 })();
 </script>

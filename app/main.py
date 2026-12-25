@@ -22,7 +22,7 @@ import webview
 import leitor
 import relatorio
 
-VERSAO = "1.6.1"
+VERSAO = "1.6.2"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -56,7 +56,12 @@ def pasta_dados():
 
 def _resp(fn):
     try:
-        return {"ok": True, "dados": fn()}
+        d = fn()
+        try:   # garante que a resposta chega à tela (bytes/datas viram texto)
+            d = json.loads(json.dumps(d, default=lambda o: o.hex() if isinstance(o, (bytes, bytearray)) else str(o)))
+        except Exception:
+            pass
+        return {"ok": True, "dados": d}
     except leitor.ErroLeitura as e:
         msg = e.msg
         if e.codigo == "sem_driver" and platform.system() == "Windows":
