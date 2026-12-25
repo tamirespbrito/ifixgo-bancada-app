@@ -3,8 +3,9 @@ name: Montar programa
 # Monta o iFix Go Bancada para Mac e Windows. O Mac sai em versão Intel, que também abre
 # nos Macs com chip M1 em diante (pelo Rosetta): as máquinas Apple Silicon do GitHub
 # ficavam presas na fila e derrubavam a montagem.
-# Todo envio para a main monta os três arquivos e publica na página Releases, com o
-# número de VERSAO de app/main.py (ex.: v1.0.0). Também roda na mão em Actions.
+# Duas edições: a da empresa (completa, com a Bancada interna) fica só nos artefatos do Actions,
+# que pedem login; a pública (gratuita, sem nada ligado ao site e ao sistema da iFix Go) vai para
+# a página Releases, de onde o site ifixgo.com.br/bancada-app/ baixa.
 on:
   push:
     branches: [main]
@@ -21,8 +22,16 @@ jobs:
         include:
           - os: macos-15-intel
             nome: Mac-Intel
+            edicao: empresa
           - os: windows-latest
             nome: Windows
+            edicao: empresa
+          - os: macos-15-intel
+            nome: Publico-Mac-Intel
+            edicao: publica
+          - os: windows-latest
+            nome: Publico-Windows
+            edicao: publica
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,12 +47,15 @@ jobs:
           pip install -r requirements.txt
       - name: Conferir o leitor
         run: python -c "import sys; sys.path.insert(0,'app'); import leitor; print('leitor ok')"
+      - name: Edição pública
+        if: matrix.edicao == 'publica'
+        run: python tools/edicao_publica.py app/offline.html
       - name: Montar (Mac)
         if: runner.os == 'macOS'
         run: |
           pyinstaller --noconfirm --windowed --name "iFix Go Bancada" \
             --icon build/icone.icns \
-            --osx-bundle-identifier br.com.ifixgo.analisador \
+            --osx-bundle-identifier ${{ matrix.edicao == 'publica' && 'br.com.ifixgo.bancada.gratis' || 'br.com.ifixgo.analisador' }} \
             --add-data "app/offline.html:." --add-data "app/logo.png:." \
             --collect-all pymobiledevice3 --collect-all webview --recursive-copy-metadata pymobiledevice3 --copy-metadata apple_compress --collect-all apple_compress --collect-all ipsw_parser \
             --paths app app/main.py
@@ -57,12 +69,13 @@ jobs:
             --add-data "app/offline.html;." --add-data "app/logo.png;." \
             --collect-all pymobiledevice3 --collect-all webview --recursive-copy-metadata pymobiledevice3 --collect-all ipsw_parser \
             --paths app app/main.py
-          cd dist && 7z a "../iFixGo-Bancada-Windows.zip" "iFix Go Bancada.exe"
+          cd dist && 7z a "../iFixGo-Bancada-${{ matrix.nome }}.zip" "iFix Go Bancada.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: iFixGo-Bancada-${{ matrix.nome }}
           path: iFixGo-Bancada-${{ matrix.nome }}.zip
       - name: Publicar na Release
+        if: matrix.edicao == 'publica'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSAO }}
