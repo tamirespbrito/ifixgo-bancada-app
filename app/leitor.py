@@ -464,7 +464,7 @@ async def testes_cabo(serial=None):
             tec["erro_arvore"] = repr(e)
         tec["nomes_ioreg"] = len(nomes)
         PADROES = {"cameras": r"CamIn|[Cc]amera", "faceid": r"Pearl|Romeo|Rosaline", "touchid": r"Mesa",
-                   "prox": r"[Pp]rox", "luz": r"ALS|AmbientLight|[Ll]ight[Ss]ensor", "acel": r"[Aa]ccel",
+                   "prox": r"[Pp]rox", "luz": r"ALS|[Aa]mbient|[Ll]ux|ColorSensor|[Ll]ight[Ss]ensor|\bals", "acel": r"[Aa]ccel",
                    "giro": r"[Gg]yro", "bussola": r"[Cc]ompass|[Mm]agnetometer|[Mm]agnet", "nfc": r"Stockholm|NFC",
                    "taptic": r"[Hh]aptic|[Vv]ibrator|Taptic"}
         for k, rx in PADROES.items():
@@ -494,7 +494,7 @@ async def testes_cabo(serial=None):
             if pecas.get(k):
                 add(k, t2, "ok", "Detectado", "")
             else:
-                add(k, t2, "falha", "Não detectado", "A placa não encontrou esta peça pelo cabo: conector solto, flex ou peça com defeito.")
+                add(k, t2, "nc", "Não confirmado", "O programa não achou esta peça na lista da placa. Pode ser só o nome diferente neste modelo: confira no aparelho antes de condenar a peça.")
         st_fid = await autoteste_faceid(diag)
         tec["pearl_selftest"] = st_fid
         if st_fid is not None:
@@ -1010,6 +1010,30 @@ async def le_pecas(serial=None, completo=False):
             arvore = await diag.ioregistry(plane="IODeviceTree")
         except Exception as e:
             bruto["erro_devicetree"] = repr(e)
+        servico = None
+        try:
+            servico = await diag.ioregistry(plane="IOService")
+        except Exception as e:
+            bruto["erro_ioservice"] = repr(e)
+        tela_serial = None
+        def acha_tela(no, prof=0):
+            nonlocal tela_serial
+            if tela_serial or prof > 40:
+                return
+            if isinstance(no, dict):
+                for k, v in no.items():
+                    if isinstance(v, (dict, list)):
+                        acha_tela(v, prof + 1)
+                    elif _re.search(r"(?i)(panel.?serial|serial.?panel|raw-panel|DisplaySerial|panel-id-serial)", str(k)):
+                        t = _texto(v)
+                        if t and 6 <= len(t) <= 64:
+                            tela_serial = t
+                            return
+            elif isinstance(no, list):
+                for v in no:
+                    acha_tela(v, prof + 1)
+        acha_tela(arvore or {})
+        acha_tela(servico or {})
         gestalt = None
         try:
             gestalt = await diag.mobilegestalt(["BatterySerialNumber", "FrontFacingCameraModuleSerialNumber",
@@ -1065,7 +1089,7 @@ async def le_pecas(serial=None, completo=False):
                     p_.update(estado="ok" if ok_ else "falha", valor="Autoteste OK" if ok_ else "Autoteste falhou (código %s)" % stf,
                               nota="Resultado do autoteste que o próprio Face ID publica (PearlSelfTestResult = %s)." % stf)
         tl = _varre(nos.get("tela", {}))
-        peca("tela", "Tela", tl[0]["valor"] if tl else None, gravado.get("tela"),
+        peca("tela", "Tela", tela_serial or (tl[0]["valor"] if tl else None), gravado.get("tela"),
              "O iOS não diz pelo cabo se a tela é original. Confira em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
 
         # Face ID: propriedades de autoteste/estado que o driver publica
@@ -1082,12 +1106,28 @@ async def le_pecas(serial=None, completo=False):
                     busca_estado(v, caminho)
         busca_estado(nos.get("faceid", {}))
 
-        res = {"pecas": pecas, "faceid_estado": fid_estado[:60], "buscar": fmip_chave,
+        res = {"pecas": pecas, "aparelho_serie": info.get("SerialNumber"), "faceid_estado": fid_estado[:60], "buscar": fmip_chave,
                "seriais_encontrados": (_varre(nos) + _varre(arvore or {}))[:200], "gravado": gravado}
         if completo:
             res["bruto"] = {"lockdown": info, "bateria": io, "ioreg": nos, "gestalt": gestalt, "erros": bruto,
                             "devicetree_tem": bool(arvore)}
             res["bruto_arvore"] = arvore
+            nomes_ = []
+            def nm(no, prof=0):
+                if prof > 40 or len(nomes_) > 6000:
+                    return
+                if isinstance(no, dict):
+                    n_ = no.get("IOObjectClass") or no.get("IOClass") or no.get("IORegistryEntryName")
+                    if n_:
+                        nomes_.append(str(n_))
+                    for v in no.values():
+                        if isinstance(v, (dict, list)):
+                            nm(v, prof + 1)
+                elif isinstance(no, list):
+                    for v in no:
+                        nm(v, prof + 1)
+            nm(servico or {})
+            res["bruto"]["nomes_ioservice"] = sorted(set(nomes_))
         return res
     finally:
         await _fecha(ld, "close", "aclose")

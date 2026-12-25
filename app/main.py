@@ -22,7 +22,7 @@ import webview
 import leitor
 import relatorio
 
-VERSAO = "1.6.5"
+VERSAO = "1.6.6"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -169,7 +169,34 @@ class Api:
         return _resp(lambda: leitor.roda(leitor.teste_guiado(serial, alvo, segundos)))
 
     def pecas(self, serial=None):
-        return _resp(lambda: leitor.roda(leitor.le_pecas(serial)))
+        def faz():
+            d = leitor.roda(leitor.le_pecas(serial))
+            try:
+                arq = os.path.join(pasta_dados(), "telas.json")
+                try:
+                    with open(arq, encoding="utf-8") as f:
+                        memo = json.load(f)
+                except Exception:
+                    memo = {}
+                chave = d.get("aparelho_serie") or serial or "?"
+                for p in d.get("pecas", []):
+                    if p["id"] != "tela" or not p.get("serial"):
+                        continue
+                    antes = memo.get(chave)
+                    if antes and antes != p["serial"]:
+                        p.update(estado="falha", valor="Tela diferente da última leitura",
+                                 nota="Na leitura anterior deste aparelho a tela tinha o serial %s. Agora é outro: a tela foi trocada." % antes)
+                    elif p["estado"] in ("rec", "nc"):
+                        p.update(valor="Serial lido", nota="Este serial fica guardado: se a tela for trocada, o programa avisa na próxima leitura. "
+                                 "Original ou não, só o aparelho diz, em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
+                    if not antes:
+                        memo[chave] = p["serial"]
+                with open(arq, "w", encoding="utf-8") as f:
+                    json.dump(memo, f)
+            except Exception:
+                pass
+            return d
+        return _resp(faz)
 
     def coleta(self, serial=None):
         """Junta tudo que o aparelho expõe pelo cabo num arquivo, para conferir o que cada peça informa."""
