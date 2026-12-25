@@ -307,24 +307,32 @@ async def _ioreg_tem(diag, classes):
 
 
 async def lista_panics(ld, dias=30):
+    """Panics dos últimos `dias` dias. Copia (sem apagar) para uma pasta temporária, igual ao Panic full,
+    porque listar a pasta de relatórios direto falha em alguns iOS."""
     from pymobiledevice3.services.crash_reports import CrashReportsManager
+    pasta = tempfile.mkdtemp(prefix="ifixgo-teste-")
     cr = CrashReportsManager(ld)
     try:
-        nomes = await cr.ls("/", depth=-1)
+        await cr.pull(pasta, "/", erase=False, match=r"(?i)panic", progress_bar=False)
     finally:
         await _fecha(cr, "aclose", "close")
-    lim = _dt.now() - _td(days=dias)
+    lim = time.time() - dias * 86400
     saida = []
-    for n in nomes:
-        b = n.rsplit("/", 1)[-1]
-        if "panic" not in b.lower():
+    for c in glob.glob(os.path.join(pasta, "**", "*"), recursive=True):
+        b = os.path.basename(c)
+        if not os.path.isfile(c) or "panic" not in b.lower():
             continue
         m = _DATA_PANIC.search(b)
-        quando = _dt(*map(int, m.groups())) if m else None
-        if quando and quando < lim:
+        ts = _dt(*map(int, m.groups())).timestamp() if m else os.path.getmtime(c)
+        if ts < lim:
             continue
-        saida.append({"arquivo": b, "quando": quando.strftime("%d/%m/%Y %H:%M") if quando else None,
-                      "ts": quando.timestamp() if quando else 0})
+        try:
+            with open(c, "r", errors="replace") as f:
+                txt = f.read(300000)
+        except Exception:
+            txt = ""
+        saida.append({"arquivo": b, "ts": ts, "quando": time.strftime("%d/%m/%Y %H:%M", time.localtime(ts)),
+                      "faceid": bool(_re.search(r"(?i)pearl|romeo|\bjasper\b|facetime ?hd ?ir|FaceID", txt))})
     saida.sort(key=lambda x: -x["ts"])
     return saida
 
@@ -396,16 +404,26 @@ async def testes_cabo(serial=None):
             achou = await _ioreg_tem(diag, cl)
             pecas[k] = achou
         tec["ioreg"] = pecas
-        rot = [("cameras", "Câmeras"), ("faceid", "Face ID"), ("touchid", "Touch ID"), ("prox", "Sensor de proximidade"),
-               ("luz", "Sensor de luz"), ("acel", "Acelerômetro"), ("giro", "Giroscópio"), ("bussola", "Bússola"),
-               ("nfc", "NFC"), ("taptic", "Taptic Engine")]
-        for k, t2 in rot:
+        rot = [("cameras", "Câmeras", "abra a Câmera e troque entre as lentes, frontal e traseira"),
+               ("faceid", "Face ID", "Ajustes › Face ID e Código › Configurar Face ID (precisa concluir o cadastro do rosto)"),
+               ("touchid", "Touch ID", "Ajustes › Touch ID e Código › Adicionar Digital"),
+               ("prox", "Sensor de proximidade", "numa ligação, cubra a parte de cima: a tela tem que apagar"),
+               ("luz", "Sensor de luz", "com Brilho Automático ligado, cubra o topo e veja o brilho cair"),
+               ("acel", "Acelerômetro", "gire o aparelho com a rotação liberada"),
+               ("giro", "Giroscópio", "app Bússola ou nível (Medida)"),
+               ("bussola", "Bússola", "app Bússola"),
+               ("nfc", "NFC", "aproxime um cartão de aproximação ou tag NFC"),
+               ("taptic", "Taptic Engine", "Ajustes › Sons e Tato: ligue a vibração e mexa nos controles")]
+        for k, t2, teste in rot:
             if k == "touchid" and not pecas.get(k):
                 continue
             if k == "faceid" and not pecas.get(k) and pecas.get("touchid"):
                 continue
-            add(k, t2, "ok" if pecas.get(k) else "nc", "Detectado" if pecas.get(k) else "Não confirmado",
-                "A placa reconheceu a peça." if pecas.get(k) else "Não deu para confirmar pelo cabo neste modelo: teste no aparelho.")
+            if pecas.get(k):
+                add(k, t2, "rec", "Peça reconhecida",
+                    "A placa vê a peça, mas o cabo não testa se ela funciona. Teste no aparelho: " + teste + ".")
+            else:
+                add(k, t2, "nc", "Não confirmado", "Não deu para confirmar pelo cabo neste modelo. Teste no aparelho: " + teste + ".")
         add("tela", "Tela", "info", "Conferir no aparelho", "Toque, True Tone e Peças e Histórico de Serviço: confira em Ajustes.")
         at = info.get("ActivationState")
         add("ativ", "Ativação", "ok" if at == "Activated" else "falha", "Ativado" if at == "Activated" else (at or "?"),
@@ -413,13 +431,22 @@ async def testes_cabo(serial=None):
         bu = fmip.get("IsAssociated") if isinstance(fmip, dict) else None
         add("buscar", "Buscar iPhone", "atencao" if bu else ("ok" if bu is False else "nc"),
             "Ativado" if bu else ("Desativado" if bu is False else "Não informado"),
-            "Confirme que o aparelho é do cliente. Se o reparo exigir, o próprio cliente desativa." if bu else "")
+            "Confirme que o aparelho é do cliente. Se o reparo exigir, o próprio cliente desativa." if bu else
+            ("" if bu is False else "Este iOS não informa pelo cabo. Confira no aparelho: Ajustes › nome do usuário › Buscar."))
         try:
             pans = await lista_panics(ld, 30)
-        except Exception:
+        except Exception as e:
             pans = None
+            tec["erro_panics"] = "%s: %s" % (type(e).__name__, e)
+        if pans:
+            fid = [p for p in pans if p.get("faceid")]
+            if fid:
+                for it in itens:
+                    if it["id"] == "faceid":
+                        it.update(estado="falha", valor="Panic citando Face ID",
+                                  detalhe="%d panic(s) nos últimos 30 dias mencionam o Face ID (Pearl/Romeo). Abra Panic full para ver." % len(fid))
         if pans is None:
-            add("panics", "Reinícios (panics)", "nc", "Não lidos", "")
+            add("panics", "Reinícios (panics)", "nc", "Não lidos", "Não deu para copiar os panics agora. Tente em Panic full.")
         else:
             add("panics", "Reinícios (panics)", "ok" if not pans else ("atencao" if len(pans) <= 2 else "falha"),
                 "Nenhum em 30 dias" if not pans else "%d em 30 dias" % len(pans), "Abra Panic full para ver a causa provável de cada um.")

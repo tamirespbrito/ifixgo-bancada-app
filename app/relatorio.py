@@ -3,8 +3,8 @@
 import time
 from fpdf import FPDF
 
-COR = {"ok": (31, 157, 85), "atencao": (214, 140, 0), "falha": (214, 48, 49), "nc": (140, 140, 150), "info": (60, 110, 210)}
-ROT = {"ok": "OK", "atencao": "Atenção", "falha": "Falha", "nc": "Não confirmado", "info": "Info"}
+COR = {"ok": (31, 157, 85), "atencao": (214, 140, 0), "falha": (214, 48, 49), "nc": (140, 140, 150), "info": (60, 110, 210), "rec": (60, 110, 210)}
+ROT = {"ok": "OK", "atencao": "Atenção", "falha": "Falha", "nc": "Não confirmado", "info": "Info", "rec": "Peça reconhecida"}
 
 
 def _t(s):
@@ -52,11 +52,11 @@ def gera(caminho, dados, logo=None):
         cont[it["estado"]] = cont.get(it["estado"], 0) + 1
     pdf.set_font("Helvetica", "B", 10)
     pdf.set_x(15)
-    for est in ("ok", "atencao", "falha", "nc"):
+    for est in ("ok", "rec", "atencao", "falha", "nc"):
         if cont.get(est):
             pdf.set_fill_color(*COR[est])
             pdf.set_text_color(255, 255, 255)
-            pdf.cell(38, 7, _t("%s: %d" % (ROT[est], cont[est])), fill=True, align="C")
+            pdf.cell(33, 7, _t("%s: %d" % (ROT[est], cont[est])), fill=True, align="C")
             pdf.cell(3, 7, "")
     pdf.ln(11)
     pdf.set_text_color(20, 20, 25)
@@ -75,7 +75,7 @@ def gera(caminho, dados, logo=None):
         pdf.cell(0, 7, _t(ROT.get(it["estado"], "")), align="R")
         pdf.set_text_color(20, 20, 25)
         pdf.ln(7)
-        if it.get("detalhe") and it["estado"] in ("atencao", "falha"):
+        if it.get("detalhe") and it["estado"] in ("atencao", "falha", "rec"):
             pdf.set_x(22)
             pdf.set_font("Helvetica", "", 8.5)
             pdf.set_text_color(110, 110, 120)
@@ -93,8 +93,9 @@ def gera(caminho, dados, logo=None):
     pdf.ln(6)
     pdf.set_font("Helvetica", "", 8)
     pdf.set_text_color(120, 120, 130)
-    pdf.multi_cell(180, 4, _t("Testes feitos pelo cabo USB com o programa iFix Go Bancada. \"Não confirmado\" quer dizer que o "
-                              "aparelho não informou o item pelo cabo; não indica defeito. Itens de tela, toque, áudio e câmera "
+    pdf.multi_cell(180, 4, _t("Testes feitos pelo cabo USB com o programa iFix Go Bancada. \"Peça reconhecida\" quer dizer que a "
+                              "placa vê a peça, mas não prova que ela funciona. \"Não confirmado\" quer dizer que o aparelho não "
+                              "informou o item pelo cabo; não indica defeito. Itens de tela, toque, áudio e câmera "
                               "devem ser conferidos também no próprio aparelho. Garantia de 1 ano nos reparos da iFix Go."))
     pdf.output(caminho)
     return caminho

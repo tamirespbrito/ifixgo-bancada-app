@@ -761,8 +761,8 @@ const X={tst:null,tstSt:"",tstErr:"",form:{cliente:"",os:"",tecnico:"",obs:""},a
   sys:{on:false,linhas:[],seq:0,pausa:false,filtro:"",timer:null,erro:null},tar:null,tarTimer:null,
   fws:null,fwSt:"",fwErr:"",hist:null,histBusca:"",guia:"sint",msg:""};
 window.X15=X;
-const ROT={ok:"OK",atencao:"Atenção",falha:"Falha",nc:"Não confirmado",info:"Info"};
-const COR={ok:"var(--ok)",atencao:"var(--warn)",falha:"var(--bad)",nc:"#8c8c96",info:"#3c6ed2"};
+const ROT={ok:"OK",rec:"Peça reconhecida",atencao:"Atenção",falha:"Falha",nc:"Não confirmado",info:"Info"};
+const COR={ok:"var(--ok)",rec:"#3c6ed2",atencao:"var(--warn)",falha:"var(--bad)",nc:"#8c8c96",info:"#3c6ed2"};
 const ap=()=>(ST.rel&&ST.rel.aparelho)||{};
 const conectado=()=>ST.st==="lido"&&ST.serial;
 const semAp=()=>`<div class="box vazio"><h2>Ligue o aparelho no cabo</h2><p>Desbloqueie a tela e toque em <b>Confiar</b>. Depois volte aqui.</p></div>`;
@@ -792,12 +792,12 @@ function telaTst(){
   if(X.tstSt==="lendo"&&!X.tst) h+=`<div class="box vazio" style="margin-top:12px"><h2>Testando pelo cabo…</h2><p>Leva uns segundos. Deixe o aparelho desbloqueado.</p></div>`;
   if(X.tst){
     const it=X.tst.itens, c={}; it.forEach(i=>c[i.estado]=(c[i.estado]||0)+1);
-    h+=`<div class="kpis" style="margin-top:12px">${["ok","atencao","falha","nc"].map(k=>`<div class="kpi"><small>${ROT[k]}</small><b style="color:${COR[k]}">${c[k]||0}</b></div>`).join("")}</div>
+    h+=`<div class="kpis" style="margin-top:12px;grid-template-columns:repeat(5,minmax(0,1fr))">${["ok","rec","atencao","falha","nc"].map(k=>`<div class="kpi"><small>${ROT[k]}</small><b style="color:${COR[k]}">${c[k]||0}</b></div>`).join("")}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:12px">`+
     it.map(i=>`<div style="background:#fff;border:1px solid var(--grey2);border-left:4px solid ${COR[i.estado]};border-radius:12px;padding:11px 13px" title="${esc(i.detalhe)}">
       <div style="display:flex;justify-content:space-between;gap:8px"><small>${esc(i.titulo)}</small><small style="color:${COR[i.estado]};font-weight:700">${ROT[i.estado]}</small></div>
       <b style="font-size:16px;display:block;margin-top:3px">${esc(i.valor)}</b>${i.detalhe&&i.estado!=="ok"?`<div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4">${esc(i.detalhe)}</div>`:""}</div>`).join("")+`</div>
-    <p class="nota">“Não confirmado” é quando o aparelho não informa o item pelo cabo; não quer dizer defeito. Tela, toque, áudio e câmera confira também no aparelho.</p>`;
+    <p class="nota"><b>Peça reconhecida</b> = a placa vê a peça, mas o cabo não testa se ela funciona (Face ID, câmeras e sensores precisam do teste no aparelho; o cartão diz como). <b>Não confirmado</b> = o aparelho não informou pelo cabo.</p>`;
   }
   return h;
 }
@@ -958,7 +958,7 @@ function telaHist(){
 }
 function regHist(tipo){
   const a=ap(), b=(ST.rel&&ST.rel.bateria)||{}; let t=null;
-  if(X.tst){ const c={}; X.tst.itens.forEach(i=>c[i.estado]=(c[i.estado]||0)+1); t=`testes: ${c.ok||0} OK, ${c.atencao||0} atenção, ${c.falha||0} falha`; }
+  if(X.tst){ const c={}; X.tst.itens.forEach(i=>c[i.estado]=(c[i.estado]||0)+1); t=`testes: ${c.ok||0} OK, ${c.rec||0} reconhecidas, ${c.atencao||0} atenção, ${c.falha||0} falha`; }
   const e={tipo,quando:Date.now(),quando_txt:new Date().toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}),aparelho:nomeDe(a.identificador),identificador:a.identificador,serie:a.serie,imei:a.imei,ios:a.ios,
     saude:b.saude_pct,ciclos:b.ciclos,livre:a.armazenamento_livre,cliente:X.form.cliente,os:X.form.os,tecnico:X.form.tecnico,obs:X.form.obs,testes:t,itens:X.tst?X.tst.itens.map(i=>[i.id,i.estado,i.valor]):null};
   chama("historico","salvar",JSON.stringify(e)).then(r=>{ if(r.ok){ X.hist=r.dados; X.msg=(tipo==="saida"?"Saída":"Entrada")+" registrada."; } else X.msg=esc(r.msg); vt(); });
