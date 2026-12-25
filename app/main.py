@@ -22,7 +22,7 @@ import webview
 import leitor
 import relatorio
 
-VERSAO = "1.5.3"
+VERSAO = "1.6.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -194,6 +194,51 @@ class Api:
             return c
         return _resp(faz)
 
+    def tela(self, serial=None):
+        return _resp(lambda: leitor.roda(leitor.tela_simulada(serial)))
+
+    def nand(self, serial=None):
+        return _resp(lambda: leitor.roda(leitor.le_nand(serial)))
+
+    def arquivos(self, pasta="/", serial=None):
+        return _resp(lambda: leitor.roda(leitor.arquivos_lista(serial, pasta or "/")))
+
+    def arquivos_baixar(self, origem, serial=None):
+        def faz():
+            p = self._escolhe_pasta()
+            if not p:
+                return None
+            nome = os.path.basename(origem.rstrip("/")) or "Arquivos"
+            leitor.arquivos_baixar_iniciar(serial, origem, os.path.join(p, "iFix Go - " + nome))
+            return p
+        return _resp(faz)
+
+    def registros(self, comando="lista", nome=None):
+        def faz():
+            pasta = os.path.join(pasta_dados(), "registros")
+            os.makedirs(pasta, exist_ok=True)
+            if comando == "abrir":
+                abre_no_sistema(os.path.join(pasta, os.path.basename(nome)) if nome else pasta)
+                return True
+            if comando == "ler":
+                with open(os.path.join(pasta, os.path.basename(nome)), encoding="utf-8", errors="replace") as f:
+                    return f.read()[-200000:]
+            out = []
+            for n in sorted(os.listdir(pasta), reverse=True)[:300]:
+                if n.endswith(".txt"):
+                    out.append({"nome": n, "tamanho": os.path.getsize(os.path.join(pasta, n))})
+            return out
+        return _resp(faz)
+
+    def abrir_url(self, url):
+        def faz():
+            if not (url.startswith("https://") or url.startswith("http://")):
+                return False
+            import webbrowser
+            webbrowser.open(url)
+            return True
+        return _resp(faz)
+
     def acao(self, qual, serial=None):
         return _resp(lambda: leitor.roda(leitor.acao(serial, qual)))
 
@@ -293,6 +338,7 @@ class Api:
 
 
 def main():
+    leitor.PASTA_REGISTROS = os.path.join(pasta_dados(), "registros")
     url = recurso("offline.html")   # a tela do programa, embutida nele
     webview.create_window("iFix Go Bancada", url, js_api=Api(), width=1320, height=880,
                           min_size=(980, 660), background_color="#0f0d16")

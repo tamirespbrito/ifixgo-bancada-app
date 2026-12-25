@@ -564,6 +564,7 @@ def syslog_ler(desde=0):
 
 # ======================================================================= tarefas longas
 # Backup, fotos e firmware rodam numa linha de execução própria; a tela pergunta o andamento.
+PASTA_REGISTROS = None
 TAREFA = {"tipo": None, "ativo": False, "pct": 0, "msg": "", "erro": None, "fim": None, "log": [], "parar": False}
 
 
@@ -598,6 +599,14 @@ def _inicia(tipo, coro_fn):
             TAREFA["erro"] = "%s: %s" % (type(e).__name__, e)
         if TAREFA["erro"]:
             _tlog("Erro: " + TAREFA["erro"])
+        try:
+            if PASTA_REGISTROS:
+                os.makedirs(PASTA_REGISTROS, exist_ok=True)
+                nome = "%s-%s-%s.txt" % (time.strftime("%Y%m%d-%H%M%S"), tipo, "erro" if TAREFA["erro"] else "ok")
+                with open(os.path.join(PASTA_REGISTROS, nome), "w", encoding="utf-8") as f:
+                    f.write("\n".join(TAREFA["log"]))
+        except Exception:
+            pass
         TAREFA["ativo"] = False
     _th.Thread(target=corre, daemon=True).start()
     return True
@@ -997,3 +1006,154 @@ async def le_pecas(serial=None, completo=False):
         return res
     finally:
         await _fecha(ld, "close", "aclose")
+
+
+# ======================================================================= 1.6: tela simulada, NAND, arquivos
+async def tela_simulada(serial=None, max_icones=80):
+    """Ícones da tela inicial na ordem do aparelho + fundo de tela."""
+    from pymobiledevice3.services.springboard import SpringBoardServicesService
+    ld = await _conecta(serial)
+    try:
+        sb = SpringBoardServicesService(ld)
+        estado = await sb.get_icon_state()
+        papel = None
+        try:
+            png = await sb.get_wallpaper_preview_image("homescreen")
+            papel = "data:image/png;base64," + base64.b64encode(png).decode() if png else None
+        except Exception:
+            pass
+
+        def item(x):
+            if isinstance(x, dict):
+                if x.get("iconLists"):  # pasta
+                    filhos = [i for lst in x["iconLists"] for i in lst if isinstance(i, dict)]
+                    return {"tipo": "pasta", "nome": x.get("displayName") or "Pasta",
+                            "ids": [f.get("bundleIdentifier") for f in filhos[:9] if f.get("bundleIdentifier")]}
+                bid = x.get("bundleIdentifier")
+                if bid:
+                    return {"tipo": "app", "nome": x.get("displayName") or bid.split(".")[-1], "id": bid}
+                if x.get("elementType") == "widget" or x.get("iconType") == "custom":
+                    return {"tipo": "widget", "nome": x.get("displayName") or "Widget"}
+            return None
+        doca = [i for i in (item(x) for x in (estado[0] if estado else [])) if i]
+        paginas = [[i for i in (item(x) for x in pg) if i] for pg in (estado[1:] if estado else [])]
+        ids = []
+        for i in doca + [i for p in paginas for i in p]:
+            if i["tipo"] == "app":
+                ids.append(i["id"])
+            elif i["tipo"] == "pasta":
+                ids.extend(i["ids"])
+        icones = {}
+        for bid in list(dict.fromkeys(ids))[:max_icones]:
+            try:
+                d = await sb.get_icon_pngdata(bid)
+                if d:
+                    icones[bid] = "data:image/png;base64," + base64.b64encode(d).decode()
+            except Exception:
+                continue
+        await _fecha(sb, "close", "aclose")
+        return {"doca": doca, "paginas": paginas, "icones": icones, "papel": papel}
+    finally:
+        await _fecha(ld, "close", "aclose")
+
+
+NAND_CLASSES = ["AppleANS3NVMeController", "AppleANS3CGv2NVMeController", "AppleANS2NVMeController",
+                "AppleANS2CGNVMeController", "AppleEmbeddedNVMeController", "IONVMeController", "IONVMeBlockStorageDevice"]
+FAB = [("SAMSUNG", "Samsung"), ("KIOXIA", "Kioxia"), ("TOSHIBA", "Toshiba (Kioxia)"), ("HYNIX", "SK hynix"),
+       ("SANDISK", "SanDisk / WD"), ("MICRON", "Micron"), ("YMTC", "YMTC"), ("WESTERN", "Western Digital")]
+
+
+async def le_nand(serial=None):
+    from pymobiledevice3.services.diagnostics import DiagnosticsService
+    ld = await _conecta(serial)
+    try:
+        disco = await _opcional(ld.get_value, "com.apple.disk_usage") or {}
+        diag = DiagnosticsService(ld)
+        props = {}
+        for c in NAND_CLASSES:
+            try:
+                r = await diag.ioregistry(ioclass=c)
+            except Exception:
+                r = None
+            if not r:
+                continue
+
+            def junta(no, prof=0):
+                if prof > 6:
+                    return
+                if isinstance(no, dict):
+                    for k, v in no.items():
+                        if isinstance(v, (dict, list)):
+                            junta(v, prof + 1)
+                        elif _re.search(r"(?i)(model|vendor|serial|firmware|revision|capacity|size|cell|tlc|mlc|qlc|"
+                                        r"manufacturer|nand|die|chip|lifetime|wear|percentage|spare|endurance)", str(k)):
+                            t = _texto(v) if isinstance(v, (str, bytes)) else v
+                            if t not in (None, "") and not isinstance(t, (dict, list)):
+                                props.setdefault(str(k), t)
+                elif isinstance(no, list):
+                    for v in no[:50]:
+                        junta(v, prof + 1)
+            junta(r)
+        await _fecha(diag, "close", "aclose")
+        texto = " ".join(str(v) for v in props.values()).upper()
+        fab = next((n for k, n in FAB if k in texto), None)
+        celula = next((t for t in ("QLC", "TLC", "MLC", "SLC") if t in texto), None)
+        modelo = next((props[k] for k in props if _re.search(r"(?i)model", k)), None)
+        fw = next((props[k] for k in props if _re.search(r"(?i)firmware|revision", k)), None)
+        desgaste = next((props[k] for k in props if _re.search(r"(?i)percentage|wear|lifetime", k)), None)
+        return {"fabricante": fab, "celula": celula, "modelo": modelo, "firmware": fw, "desgaste": desgaste,
+                "capacidade": _num(disco, "TotalDiskCapacity"), "dados_total": _num(disco, "TotalDataCapacity"),
+                "livre": _num(disco, "AmountDataAvailable"), "livre_total": _num(disco, "TotalDataAvailable"),
+                "sistema": _num(disco, "TotalSystemCapacity"),
+                "disco": {k: v for k, v in disco.items() if isinstance(v, (int, float)) and not isinstance(v, bool)},
+                "propriedades": props}
+    finally:
+        await _fecha(ld, "close", "aclose")
+
+
+async def arquivos_lista(serial=None, pasta="/"):
+    """Pasta de mídia do aparelho (a mesma que o Finder/Fotos enxergam pelo cabo)."""
+    from pymobiledevice3.services.afc import AfcService
+    ld = await _conecta(serial)
+    try:
+        afc = AfcService(ld)
+        itens = []
+        for n in sorted(await afc.listdir(pasta)):
+            if n in (".", ".."):
+                continue
+            c = (pasta.rstrip("/") + "/" + n) if pasta != "/" else "/" + n
+            try:
+                st = await afc.stat(c)
+            except Exception:
+                st = {}
+            itens.append({"nome": n, "caminho": c, "pasta": st.get("st_ifmt") == "S_IFDIR",
+                          "tamanho": int(st.get("st_size") or 0)})
+        await _fecha(afc, "close", "aclose")
+        itens.sort(key=lambda x: (not x["pasta"], x["nome"].lower()))
+        return {"pasta": pasta, "itens": itens}
+    finally:
+        await _fecha(ld, "close", "aclose")
+
+
+def arquivos_baixar_iniciar(serial, origem, destino):
+    async def faz():
+        from pymobiledevice3.services.afc import AfcService
+        ld = await _conecta(serial)
+        try:
+            afc = AfcService(ld)
+            _tlog("Copiando %s…" % origem)
+            n = {"x": 0}
+
+            async def cb(_s, _d):
+                n["x"] += 1
+                TAREFA["msg"] = "%d arquivos copiados" % n["x"]
+                if TAREFA["parar"]:
+                    raise ErroLeitura("parado", "Cópia interrompida.")
+            await afc.pull(origem, destino, callback=cb, ignore_errors=True, progress_bar=False)
+            await _fecha(afc, "close", "aclose")
+            _tlog("Pronto: %d arquivo(s) em %s" % (n["x"], destino))
+            return {"pasta": destino}
+        finally:
+            await _fecha(ld, "close", "aclose")
+    os.makedirs(destino, exist_ok=True)
+    return _inicia("arquivos", faz)
