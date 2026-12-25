@@ -99,6 +99,9 @@ async def le_aparelho(serial=None):
         bat = await _opcional(ld.get_value, "com.apple.mobile.battery") or {}
         disco = await _opcional(ld.get_value, "com.apple.disk_usage") or {}
         fmip = await _opcional(ld.get_value, "com.apple.fmip") or {}
+        if not (isinstance(fmip, dict) and "IsAssociated" in fmip):
+            _ia = await _opcional(ld.get_value, "com.apple.fmip", "IsAssociated")
+            fmip = {"IsAssociated": _ia} if _ia is not None else {}
 
         io = {}
         try:
@@ -350,6 +353,9 @@ async def testes_cabo(serial=None):
         bat = await _opcional(ld.get_value, "com.apple.mobile.battery") or {}
         disco = await _opcional(ld.get_value, "com.apple.disk_usage") or {}
         fmip = await _opcional(ld.get_value, "com.apple.fmip") or {}
+        if not (isinstance(fmip, dict) and "IsAssociated" in fmip):
+            _ia = await _opcional(ld.get_value, "com.apple.fmip", "IsAssociated")
+            fmip = {"IsAssociated": _ia} if _ia is not None else {}
         diag = DiagnosticsService(ld)
         io = {}
         try:
@@ -838,3 +844,156 @@ async def teste_guiado(serial, alvo, segundos=20):
     else:
         veredito = "inconclusivo"
     return {"alvo": alvo, "veredito": veredito, "falhas": falhas, "oks": oks, "linhas": linhas, "total_lidas": total}
+
+
+# ======================================================================= peças e números de série
+# O iOS não tem um "isto é original" pelo cabo. O que dá para ler: o número de série que cada peça
+# informa (bateria, câmeras, Face ID…) e, quando o aparelho expõe, o número gravado na placa na fábrica
+# (syscfg). Serial da peça = serial gravado → peça do próprio aparelho. Diferente → peça trocada.
+_RX_SERIAL = _re.compile(r"(?i)(serial|sn$|SrNm|ModuleSerialNum)")
+SYSCFG = {"Batt": "bateria", "BCMS": "camera_traseira", "FCMS": "camera_frontal", "NvSn": "faceid", "NSrN": "faceid",
+          "LCM#": "tela", "DClr": None, "MtSN": "placa", "Mod#": None}
+
+
+def _texto(v):
+    if isinstance(v, bytes):
+        try:
+            t = v.split(b"\x00")[0].decode("ascii")
+            return t if t.isprintable() and len(t) >= 4 else None
+        except Exception:
+            return None
+    if isinstance(v, str):
+        return v.strip() or None
+    return None
+
+
+def _varre(no, caminho="", achados=None, prof=0):
+    """Procura chaves com cara de número de série em qualquer nível do IORegistry."""
+    achados = [] if achados is None else achados
+    if prof > 12 or len(achados) > 400:
+        return achados
+    if isinstance(no, dict):
+        for k, v in no.items():
+            ks = str(k)
+            if _RX_SERIAL.search(ks) or ks in SYSCFG:
+                t = _texto(v)
+                if t and 5 <= len(t) <= 40:
+                    achados.append({"caminho": (caminho + "/" + ks).strip("/"), "chave": ks, "valor": t})
+            if isinstance(v, (dict, list)):
+                _varre(v, caminho + "/" + ks, achados, prof + 1)
+    elif isinstance(no, list):
+        for i, v in enumerate(no[:200]):
+            _varre(v, caminho + "[%d]" % i, achados, prof + 1)
+    return achados
+
+
+PECAS_CLASSES = {
+    "camera": ["AppleH16CamIn", "AppleH13CamIn", "AppleH10CamIn", "AppleH9CamIn", "AppleH6CamIn"],
+    "faceid": ["ApplePearlSEPDriver", "AppleProxHIDEventDriver", "AppleSEPManager"],
+    "tela": ["AppleCLCD2", "AppleCLCD", "IOMobileFramebuffer"],
+    "toque": ["AppleMultitouchSPI", "AppleMultitouchDevice"],
+}
+
+
+async def le_pecas(serial=None, completo=False):
+    from pymobiledevice3.services.diagnostics import DiagnosticsService
+    ld = await _conecta(serial)
+    bruto = {}
+    try:
+        info = dict(ld.all_values or {})
+        diag = DiagnosticsService(ld)
+        io = {}
+        try:
+            io = await diag.get_battery() or {}
+        except Exception as e:
+            bruto["erro_bateria"] = repr(e)
+        bd = io.get("BatteryData") if isinstance(io.get("BatteryData"), dict) else {}
+        bat_serial = _texto(io.get("Serial")) or _texto(bd.get("Serial")) or _texto(io.get("BatterySerialNumber"))
+        nos = {}
+        for grupo, classes in PECAS_CLASSES.items():
+            for c in classes:
+                try:
+                    r = await diag.ioregistry(ioclass=c)
+                except Exception:
+                    r = None
+                if r:
+                    nos.setdefault(grupo, {})[c] = r
+        arvore = None
+        try:
+            arvore = await diag.ioregistry(plane="IODeviceTree")
+        except Exception as e:
+            bruto["erro_devicetree"] = repr(e)
+        gestalt = None
+        try:
+            gestalt = await diag.mobilegestalt(["BatterySerialNumber", "FrontFacingCameraModuleSerialNumber",
+                                                "RearFacingCameraModuleSerialNumber", "PearlIDCapability", "SerialNumber"])
+        except Exception as e:
+            bruto["erro_gestalt"] = type(e).__name__
+        fmip_chave = await _opcional(ld.get_value, "com.apple.fmip", "IsAssociated")
+        await _fecha(diag, "close", "aclose")
+
+        # serial gravado na placa (syscfg), quando o aparelho mostra
+        gravado = {}
+        for a in _varre(arvore or {}):
+            alvo = SYSCFG.get(a["chave"])
+            if alvo:
+                gravado.setdefault(alvo, a["valor"])
+        for k, v in (gestalt or {}).items():
+            t = _texto(v)
+            if not t:
+                continue
+            if k == "BatterySerialNumber":
+                gravado.setdefault("bateria_gestalt", t)
+
+        pecas = []
+        def peca(id_, nome, lido, gravado_v, nota):
+            if lido and gravado_v:
+                est = "ok" if lido.upper() == gravado_v.upper() else "falha"
+                val = "Original do aparelho" if est == "ok" else "Trocada ou não pareada"
+            elif lido:
+                est, val = "rec", "Serial lido"
+            else:
+                est, val = "nc", "Não informado"
+            pecas.append({"id": id_, "nome": nome, "serial": lido, "gravado": gravado_v, "estado": est, "valor": val, "nota": nota})
+
+        peca("bateria", "Bateria", bat_serial, gravado.get("bateria") or gravado.get("bateria_gestalt"),
+             "Compara o serial da bateria com o gravado na placa.")
+        cam = _varre(nos.get("camera", {}))
+        def cam_serial(rx):
+            for a in cam:
+                if _re.search(rx, a["chave"]):
+                    return a["valor"]
+            return None
+        tras = cam_serial(r"(?i)(back|rear|wide|tele)") 
+        front = cam_serial(r"(?i)(front|fcam)")
+        peca("camera_traseira", "Câmera traseira", tras, gravado.get("camera_traseira"), "")
+        peca("camera_frontal", "Câmera frontal", front, gravado.get("camera_frontal"), "")
+        fid = _varre(nos.get("faceid", {}))
+        peca("faceid", "Face ID (câmera infravermelha / projetor)", fid[0]["valor"] if fid else None, gravado.get("faceid"), "")
+        tl = _varre(nos.get("tela", {}))
+        peca("tela", "Tela", tl[0]["valor"] if tl else None, gravado.get("tela"),
+             "O iOS não diz pelo cabo se a tela é original. Confira em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
+
+        # Face ID: propriedades de autoteste/estado que o driver publica
+        fid_estado = []
+        def busca_estado(no, caminho=""):
+            if isinstance(no, dict):
+                for k, v in no.items():
+                    if _re.search(r"(?i)(selftest|self-test|status|state|fault|fail|error|calib)", str(k)) and isinstance(v, (str, int, bool)):
+                        fid_estado.append([caminho + "/" + str(k), v])
+                    if isinstance(v, (dict, list)):
+                        busca_estado(v, caminho + "/" + str(k))
+            elif isinstance(no, list):
+                for v in no[:100]:
+                    busca_estado(v, caminho)
+        busca_estado(nos.get("faceid", {}))
+
+        res = {"pecas": pecas, "faceid_estado": fid_estado[:60], "buscar": fmip_chave,
+               "seriais_encontrados": (_varre(nos) + _varre(arvore or {}))[:200], "gravado": gravado}
+        if completo:
+            res["bruto"] = {"lockdown": info, "bateria": io, "ioreg": nos, "gestalt": gestalt, "erros": bruto,
+                            "devicetree_tem": bool(arvore)}
+            res["bruto_arvore"] = arvore
+        return res
+    finally:
+        await _fecha(ld, "close", "aclose")

@@ -22,7 +22,7 @@ import webview
 import leitor
 import relatorio
 
-VERSAO = "1.5.2"
+VERSAO = "1.5.3"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -162,6 +162,37 @@ class Api:
 
     def guiado(self, alvo, segundos=20, serial=None):
         return _resp(lambda: leitor.roda(leitor.teste_guiado(serial, alvo, segundos)))
+
+    def pecas(self, serial=None):
+        return _resp(lambda: leitor.roda(leitor.le_pecas(serial)))
+
+    def coleta(self, serial=None):
+        """Junta tudo que o aparelho expõe pelo cabo num arquivo, para conferir o que cada peça informa."""
+        def faz():
+            d = leitor.roda(leitor.le_pecas(serial, completo=True))
+            try:
+                d["testes"] = leitor.roda(leitor.testes_cabo(serial))
+            except Exception as e:
+                d["testes_erro"] = repr(e)
+            c = self._escolhe_arquivo("coleta-ifixgo-%s.json" % time.strftime("%Y%m%d-%H%M"))
+            if not c:
+                return None
+
+            def conv(o):
+                import base64 as b64
+                if isinstance(o, bytes):
+                    t = o.split(b"\x00")[0]
+                    try:
+                        if t and t.decode("ascii").isprintable():
+                            return {"bytes_txt": t.decode("ascii"), "hex": o[:64].hex()}
+                    except Exception:
+                        pass
+                    return {"hex": o[:256].hex(), "tam": len(o)}
+                return str(o)
+            with open(c, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, indent=1, default=conv)
+            return c
+        return _resp(faz)
 
     def acao(self, qual, serial=None):
         return _resp(lambda: leitor.roda(leitor.acao(serial, qual)))
