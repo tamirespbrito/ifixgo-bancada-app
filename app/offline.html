@@ -801,7 +801,7 @@ function telaTst(){
     it.map(i=>`<div style="background:#fff;border:1px solid var(--grey2);border-left:4px solid ${COR[i.estado]};border-radius:12px;padding:11px 13px" title="${esc(i.detalhe)}">
       <div style="display:flex;justify-content:space-between;gap:8px"><small>${esc(i.titulo)}</small><small style="color:${COR[i.estado]};font-weight:700">${ROT[i.estado]}</small></div>
       <b style="font-size:16px;display:block;margin-top:3px">${esc(i.valor)}</b>${i.detalhe&&i.estado!=="ok"?`<div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4">${esc(i.detalhe)}</div>`:""}
-      ${GUIA[i.id]?`<div class="acoes" style="margin-top:8px"><button class="btn gh" style="padding:6px 10px;font-size:13px" data-x="guiado" data-id="${i.id}">${i.guiado?"Testar de novo pelo cabo":"Testar pelo cabo"}</button>${i.guiado&&i.guiado.linhas.length?`<button class="vis" data-x="guiadoVer" data-id="${i.id}">ver registro</button>`:""}</div>`:""}</div>`).join("")+`</div>
+      ${GUIA[i.id]&&(i.estado==="falha"||i.guiado)?`<div class="acoes" style="margin-top:8px"><button class="btn gh" style="padding:6px 10px;font-size:13px" data-x="guiado" data-id="${i.id}">${i.guiado?"Testar de novo pelo cabo":"Testar pelo cabo"}</button>${i.guiado&&i.guiado.linhas.length?`<button class="vis" data-x="guiadoVer" data-id="${i.id}">ver registro</button>`:""}</div>`:""}</div>`).join("")+`</div>
     <p class="nota"><b>Peça reconhecida</b> = a placa vê a peça, mas o cabo não testa se ela funciona (Face ID, câmeras e sensores precisam do teste no aparelho; o cartão diz como). <b>Não confirmado</b> = o aparelho não informou pelo cabo.</p>`;
   }
   return h;

@@ -346,10 +346,15 @@ async def lista_panics(ld, dias=30):
     from pymobiledevice3.services.crash_reports import CrashReportsManager
     pasta = tempfile.mkdtemp(prefix="ifixgo-teste-")
     cr = CrashReportsManager(ld)
+    erro = None
     try:
         await cr.pull(pasta, "/", erase=False, match=r"(?i)panic", progress_bar=False)
+    except Exception as e:
+        erro = e
     finally:
         await _fecha(cr, "aclose", "close")
+    if erro is not None and not glob.glob(os.path.join(pasta, "**", "*panic*"), recursive=True):
+        raise erro
     lim = time.time() - dias * 86400
     saida = []
     for c in glob.glob(os.path.join(pasta, "**", "*"), recursive=True):
@@ -437,9 +442,37 @@ async def testes_cabo(serial=None):
             "" if info.get("WiFiAddress") else "Sem endereço Wi-Fi: chip Wi-Fi/BT não respondeu.")
         add("bt", "Bluetooth", "ok" if info.get("BluetoothAddress") else "falha", "Detectado" if info.get("BluetoothAddress") else "Sem endereço", "")
         pecas = {}
-        for k, cl in IOREG_PECAS.items():
-            achou = await _ioreg_tem(diag, cl)
-            pecas[k] = achou
+        nomes = set()
+        try:
+            arv = await diag.ioregistry(plane="IOService")
+            def junta(no, prof=0):
+                if prof > 40:
+                    return
+                if isinstance(no, dict):
+                    for ch in ("IOClass", "IORegistryEntryName", "IOObjectClass", "name"):
+                        v = no.get(ch)
+                        if isinstance(v, (str, bytes)):
+                            nomes.add(v.decode("ascii", "ignore") if isinstance(v, bytes) else v)
+                    for v in no.values():
+                        if isinstance(v, (dict, list)):
+                            junta(v, prof + 1)
+                elif isinstance(no, list):
+                    for v in no:
+                        junta(v, prof + 1)
+            junta(arv or {})
+        except Exception as e:
+            tec["erro_arvore"] = repr(e)
+        tec["nomes_ioreg"] = len(nomes)
+        PADROES = {"cameras": r"CamIn|[Cc]amera", "faceid": r"Pearl|Romeo|Rosaline", "touchid": r"Mesa",
+                   "prox": r"[Pp]rox", "luz": r"ALS|AmbientLight|[Ll]ight[Ss]ensor", "acel": r"[Aa]ccel",
+                   "giro": r"[Gg]yro", "bussola": r"[Cc]ompass|[Mm]agnetometer|[Mm]agnet", "nfc": r"Stockholm|NFC",
+                   "taptic": r"[Hh]aptic|[Vv]ibrator|Taptic"}
+        for k, rx in PADROES.items():
+            hit = next((n for n in nomes if _re.search(rx, n)), None)
+            pecas[k] = hit
+        for k, cl in IOREG_PECAS.items():          # reserva: consulta direta por classe
+            if not pecas.get(k):
+                pecas[k] = await _ioreg_tem(diag, cl)
         tec["ioreg"] = pecas
         rot = [("cameras", "Câmeras", "abra a Câmera e troque entre as lentes, frontal e traseira"),
                ("faceid", "Face ID", "Ajustes › Face ID e Código › Configurar Face ID (precisa concluir o cadastro do rosto)"),
@@ -454,13 +487,14 @@ async def testes_cabo(serial=None):
         for k, t2, teste in rot:
             if k == "touchid" and not pecas.get(k):
                 continue
+            if info.get("DeviceClass") == "iPad" and k in ("nfc", "taptic", "prox") and not pecas.get(k):
+                continue
             if k == "faceid" and not pecas.get(k) and pecas.get("touchid"):
                 continue
             if pecas.get(k):
-                add(k, t2, "rec", "Peça reconhecida",
-                    "A placa vê a peça, mas o cabo não testa se ela funciona. Teste no aparelho: " + teste + ".")
+                add(k, t2, "ok", "Detectado", "")
             else:
-                add(k, t2, "nc", "Não confirmado", "Não deu para confirmar pelo cabo neste modelo. Teste no aparelho: " + teste + ".")
+                add(k, t2, "falha", "Não detectado", "A placa não encontrou esta peça pelo cabo: conector solto, flex ou peça com defeito.")
         st_fid = await autoteste_faceid(diag)
         tec["pearl_selftest"] = st_fid
         if st_fid is not None:
