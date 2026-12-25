@@ -55,7 +55,7 @@ jobs:
           pyinstaller --noconfirm --windowed --onefile --name "iFix Go Bancada" \
             --icon build/icone.ico \
             --add-data "app/offline.html;." --add-data "app/logo.png;." \
-            --collect-all pymobiledevice3 --collect-all webview --recursive-copy-metadata pymobiledevice3 --copy-metadata apple_compress --collect-all apple_compress --collect-all ipsw_parser \
+            --collect-all pymobiledevice3 --collect-all webview --recursive-copy-metadata pymobiledevice3 --collect-all ipsw_parser \
             --paths app app/main.py
           cd dist && 7z a "../iFixGo-Bancada-Windows.zip" "iFix Go Bancada.exe"
       - uses: actions/upload-artifact@v4
