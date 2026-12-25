@@ -796,7 +796,8 @@ function telaTst(){
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:12px">`+
     it.map(i=>`<div style="background:#fff;border:1px solid var(--grey2);border-left:4px solid ${COR[i.estado]};border-radius:12px;padding:11px 13px" title="${esc(i.detalhe)}">
       <div style="display:flex;justify-content:space-between;gap:8px"><small>${esc(i.titulo)}</small><small style="color:${COR[i.estado]};font-weight:700">${ROT[i.estado]}</small></div>
-      <b style="font-size:16px;display:block;margin-top:3px">${esc(i.valor)}</b>${i.detalhe&&i.estado!=="ok"?`<div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4">${esc(i.detalhe)}</div>`:""}</div>`).join("")+`</div>
+      <b style="font-size:16px;display:block;margin-top:3px">${esc(i.valor)}</b>${i.detalhe&&i.estado!=="ok"?`<div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4">${esc(i.detalhe)}</div>`:""}
+      ${GUIA[i.id]?`<div class="acoes" style="margin-top:8px"><button class="btn gh" style="padding:6px 10px;font-size:13px" data-x="guiado" data-id="${i.id}">${i.guiado?"Testar de novo pelo cabo":"Testar pelo cabo"}</button>${i.guiado&&i.guiado.linhas.length?`<button class="vis" data-x="guiadoVer" data-id="${i.id}">ver registro</button>`:""}</div>`:""}</div>`).join("")+`</div>
     <p class="nota"><b>Peça reconhecida</b> = a placa vê a peça, mas o cabo não testa se ela funciona (Face ID, câmeras e sensores precisam do teste no aparelho; o cartão diz como). <b>Não confirmado</b> = o aparelho não informou pelo cabo.</p>`;
   }
   return h;
@@ -804,6 +805,44 @@ function telaTst(){
 function rodaTestes(){
   X.tstSt="lendo"; X.msg=""; vt();
   chama("testes",ST.serial).then(r=>{ if(r.ok){ X.tst=r.dados; X.tstSt=""; } else { X.tstSt="erro"; X.tstErr=r.msg; } vt(); });
+}
+const GUIA={
+  faceid:{t:"Face ID",faz:"Bloqueie a tela, levante o aparelho e olhe para ele para desbloquear com o rosto. Repita 2 ou 3 vezes. Se ele não tiver rosto cadastrado, abra Ajustes › Face ID e Código › Configurar Face ID e comece o cadastro."},
+  touchid:{t:"Touch ID",faz:"Bloqueie a tela e desbloqueie com a digital, 2 ou 3 vezes (ou Ajustes › Touch ID e Código › Adicionar Digital)."},
+  cameras:{t:"Câmeras",faz:"Abra a Câmera e troque entre traseira, frontal, 0,5× e 2×/3×, segurando uns segundos em cada."},
+  prox:{t:"Sensor de proximidade",faz:"Faça uma ligação (pode ser para o correio de voz) e cubra a parte de cima da tela com a mão algumas vezes."},
+};
+async function guiado(id){
+  const g=GUIA[id], seg=20;
+  const m=document.createElement("div"); m.className="modal";
+  m.innerHTML=`<div class="mcx" style="width:min(560px,100%)"><div class="mtop"><b style="font-size:19px">Testar ${g.t} pelo cabo</b></div><div class="mcorpo">
+   <p style="line-height:1.5;margin:6px 0">Quando clicar em <b>Começar</b>, o programa escuta o aparelho pelo cabo por ${seg} segundos. Nesse tempo:</p>
+   <p style="line-height:1.5;background:var(--grey);border-radius:12px;padding:12px;margin:8px 0"><b>${g.faz}</b></p>
+   <p id="gEst" class="nota"></p><div class="acoes" style="justify-content:flex-end;margin-top:14px"><button class="btn gh" data-g="0">Cancelar</button><button class="btn" data-g="1">Começar</button></div></div></div>`;
+  document.body.appendChild(m);
+  const ir=await new Promise(r=>m.addEventListener("click",e=>{ const b=e.target.closest("[data-g]"); if(b) r(b.dataset.g==="1"); }));
+  if(!ir){ m.remove(); return; }
+  m.querySelectorAll("[data-g]").forEach(b=>b.disabled=true);
+  let falta=seg; const est=m.querySelector("#gEst"); est.innerHTML=`<b style="color:var(--brand)">Escutando… faça o teste agora (${falta} s)</b>`;
+  const tm=setInterval(()=>{ falta--; est.innerHTML=falta>0?`<b style="color:var(--brand)">Escutando… faça o teste agora (${falta} s)</b>`:"Analisando…"; },1000);
+  const r=await chama("guiado",id,seg,ST.serial); clearInterval(tm); m.remove();
+  const it=X.tst&&X.tst.itens.find(x=>x.id===id); if(!it) return;
+  if(!r.ok){ X.msg=esc(r.msg); vt(); return; }
+  const d=r.dados; it.guiado=d;
+  if(d.veredito==="falha"){ it.estado="falha"; it.valor="Falha no teste pelo cabo"; it.detalhe=`Durante o teste o iOS registrou ${d.falhas} erro(s) de ${g.t}. Veja o registro para a mensagem exata.`; }
+  else if(d.veredito==="ok"){ it.estado="ok"; it.valor="Funcionou no teste pelo cabo"; it.detalhe=`O iOS registrou ${d.oks} uso(s) com sucesso durante o teste.`; }
+  else if(d.veredito==="sem_sinal"){ it.estado="atencao"; it.valor="Sem resposta no teste"; it.detalhe=`O aparelho não registrou nada de ${g.t} em ${seg} s. Se você fez o teste e nada aconteceu no aparelho, a peça provavelmente não está respondendo; se não deu tempo, teste de novo.`; }
+  else { it.estado="nc"; it.valor="Teste inconclusivo"; it.detalhe=`Houve atividade de ${g.t}, mas sem erro nem sucesso claros. Veja o registro.`; }
+  vt();
+}
+function verGuiado(id){
+  const it=X.tst.itens.find(x=>x.id===id); const d=it&&it.guiado; if(!d) return;
+  const m=document.createElement("div"); m.className="modal";
+  m.innerHTML=`<div class="mcx" style="width:min(900px,100%)"><div class="mtop"><div class="top" style="margin:0"><b style="font-size:19px">Registro do teste · ${esc(it.titulo)}</b><div class="acoes"><button class="btn gh" data-g="s">Salvar .txt</button><button class="btn gh" data-g="x">Fechar</button></div></div><small>${d.linhas.length} linhas da peça de ${d.total_lidas} lidas · vermelho = erro, verde = sucesso</small></div>
+   <div class="mcorpo"><pre style="max-height:60vh">${d.linhas.map(l=>`<span style="color:${l[0]==="falha"?"var(--bad)":l[0]==="ok"?"var(--ok)":"inherit"}">${esc(l[1])}</span>`).join("\n")}</pre></div></div>`;
+  document.body.appendChild(m); m.addEventListener("click",e=>{ const b=e.target.closest("[data-g]");
+    if(b&&b.dataset.g==="s"){ chama("salvar_texto","teste-"+id+"-"+(ap().serie||"aparelho")+".txt","veredito: "+d.veredito+"\n"+d.linhas.map(l=>(l[0]?"["+l[0]+"] ":"")+l[1]).join("\n")); return; }
+    if(e.target===m||b) m.remove(); });
 }
 function dadosRel(){
   const a=ap();
@@ -990,6 +1029,8 @@ document.addEventListener("input",e=>{
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-x]"); if(!b) return; const k=b.dataset.x; X.msg="";
   if(k==="tstRodar") rodaTestes();
+  else if(k==="guiado") guiado(b.dataset.id);
+  else if(k==="guiadoVer") verGuiado(b.dataset.id);
   else if(k==="pdf") chama("relatorio_pdf",JSON.stringify(dadosRel())).then(r=>{ X.msg=r.ok?(r.dados?"PDF salvo em "+esc(r.dados):""):esc(r.msg); vt(); });
   else if(k==="tstHist") regHist("entrada");
   else if(k==="reiniciar"||k==="desligar"){ if(!await confirma(k==="reiniciar"?"Reiniciar o aparelho?":"Desligar o aparelho?","Ele "+(k==="reiniciar"?"reinicia":"desliga")+" na hora.")) return;

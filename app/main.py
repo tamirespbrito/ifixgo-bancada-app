@@ -22,7 +22,7 @@ import webview
 import leitor
 import relatorio
 
-VERSAO = "1.5.1"
+VERSAO = "1.5.2"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -159,6 +159,9 @@ class Api:
             abre_no_sistema(c)
             return c
         return _resp(faz)
+
+    def guiado(self, alvo, segundos=20, serial=None):
+        return _resp(lambda: leitor.roda(leitor.teste_guiado(serial, alvo, segundos)))
 
     def acao(self, qual, serial=None):
         return _resp(lambda: leitor.roda(leitor.acao(serial, qual)))

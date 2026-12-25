@@ -434,7 +434,11 @@ async def testes_cabo(serial=None):
             "Confirme que o aparelho é do cliente. Se o reparo exigir, o próprio cliente desativa." if bu else
             ("" if bu is False else "Este iOS não informa pelo cabo. Confira no aparelho: Ajustes › nome do usuário › Buscar."))
         try:
-            pans = await lista_panics(ld, 30)
+            ldp = await _conecta(serial)          # conexão nova: o serviço de relatórios falha na conexão já usada
+            try:
+                pans = await lista_panics(ldp, 30)
+            finally:
+                await _fecha(ldp, "close", "aclose")
         except Exception as e:
             pans = None
             tec["erro_panics"] = "%s: %s" % (type(e).__name__, e)
@@ -446,7 +450,7 @@ async def testes_cabo(serial=None):
                         it.update(estado="falha", valor="Panic citando Face ID",
                                   detalhe="%d panic(s) nos últimos 30 dias mencionam o Face ID (Pearl/Romeo). Abra Panic full para ver." % len(fid))
         if pans is None:
-            add("panics", "Reinícios (panics)", "nc", "Não lidos", "Não deu para copiar os panics agora. Tente em Panic full.")
+            add("panics", "Reinícios (panics)", "nc", "Não lidos", "Não deu para copiar os panics (%s). Tente em Panic full." % tec.get("erro_panics", "?"))
         else:
             add("panics", "Reinícios (panics)", "ok" if not pans else ("atencao" if len(pans) <= 2 else "falha"),
                 "Nenhum em 30 dias" if not pans else "%d em 30 dias" % len(pans), "Abra Panic full para ver a causa provável de cada um.")
@@ -770,3 +774,67 @@ def sair_recovery():
     except Exception as e:
         raise ErroLeitura("recovery", "Não achei aparelho em modo Recovery (%s). No Windows isso pode exigir o driver libusb; "
                                       "use o Apple Devices como alternativa." % type(e).__name__)
+
+
+
+# ======================================================================= teste guiado pelo cabo
+# O técnico faz a ação no aparelho (desbloquear com o rosto, abrir a câmera…) e o programa escuta o
+# registro do sistema pelo cabo nesse tempo, procurando o que o iOS diz sobre aquela peça.
+GUIADO = {
+    "faceid": {"proc": r"(?i)biometrickit|pearl|romeo|BiometricKit|coreauthd|FaceID",
+               "falha": r"(?i)(unavailable|not available|indispon|fail|error|fault|timeout|time out|calibrat|hardware|not present|disabled|abort)",
+               "ok": r"(?i)(match(ed)?\b|success|unlock(ed)?\b|authenticated|enroll(ed|ment) (complete|done))"},
+    "touchid": {"proc": r"(?i)biometrickit|mesa|BiometricKit|coreauthd|TouchID",
+                "falha": r"(?i)(unavailable|fail|error|fault|timeout|calibrat|hardware|not present|disabled)",
+                "ok": r"(?i)(match(ed)?\b|success|unlock(ed)?\b|authenticated)"},
+    "cameras": {"proc": r"(?i)camera|mediaserverd|cameracaptured|AppleH\d+CamIn|isp\b|AVCapture",
+                "falha": r"(?i)(fail|error|fault|timeout|not responding|power ?off|unavailable|-1\d{4})",
+                "ok": r"(?i)(streaming|started|startRunning|session running|preview started)"},
+    "prox": {"proc": r"(?i)prox|backboardd|SpringBoard.*prox",
+             "falha": r"(?i)(fail|error|fault|timeout|unavailable)",
+             "ok": r"(?i)(proximity.*(1|true|detected|near|covered)|prox.*state)"},
+}
+
+
+async def teste_guiado(serial, alvo, segundos=20):
+    from pymobiledevice3.services.syslog import SyslogService
+    cfg = GUIADO.get(alvo)
+    if not cfg:
+        raise ErroLeitura("acao", "Teste guiado não disponível para este item.")
+    rp, rf, ro = _re.compile(cfg["proc"]), _re.compile(cfg["falha"]), _re.compile(cfg["ok"])
+    ld = await _conecta(serial)
+    linhas, falhas, oks, total = [], 0, 0, 0
+    try:
+        svc = SyslogService(ld)
+        fim = time.time() + max(5, min(60, int(segundos)))
+
+        async def escuta():
+            nonlocal falhas, oks, total
+            async for ln in svc.watch():
+                if isinstance(ln, bytes):
+                    ln = ln.decode("utf-8", "replace")
+                total += 1
+                if not rp.search(ln):
+                    continue
+                tipo = "falha" if rf.search(ln) else ("ok" if ro.search(ln) else "")
+                falhas += tipo == "falha"
+                oks += tipo == "ok"
+                linhas.append([tipo, ln[:400]])
+                del linhas[:-400]
+                if time.time() > fim:
+                    break
+        try:
+            await asyncio.wait_for(escuta(), timeout=max(5, min(60, int(segundos))) + 2)
+        except asyncio.TimeoutError:
+            pass
+    finally:
+        await _fecha(ld, "close", "aclose")
+    if not linhas:
+        veredito = "sem_sinal"
+    elif falhas and falhas >= oks:
+        veredito = "falha"
+    elif oks:
+        veredito = "ok"
+    else:
+        veredito = "inconclusivo"
+    return {"alvo": alvo, "veredito": veredito, "falhas": falhas, "oks": oks, "linhas": linhas, "total_lidas": total}
