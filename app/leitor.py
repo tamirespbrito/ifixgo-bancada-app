@@ -309,6 +309,37 @@ async def _ioreg_tem(diag, classes):
     return None
 
 
+def _acha_chave(no, chave, prof=0):
+    if prof > 10:
+        return None
+    if isinstance(no, dict):
+        if chave in no:
+            return no[chave]
+        for v in no.values():
+            r = _acha_chave(v, chave, prof + 1)
+            if r is not None:
+                return r
+    elif isinstance(no, list):
+        for v in no[:100]:
+            r = _acha_chave(v, chave, prof + 1)
+            if r is not None:
+                return r
+    return None
+
+
+async def autoteste_faceid(diag):
+    """PearlSelfTestResult publicado pelo driver do Face ID: 0 = autoteste passou; outro valor = falhou."""
+    try:
+        r = await diag.ioregistry(ioclass="ApplePearlSEPDriver")
+    except Exception:
+        return None
+    v = _acha_chave(r or {}, "PearlSelfTestResult")
+    try:
+        return int(v) if v is not None else None
+    except Exception:
+        return None
+
+
 async def lista_panics(ld, dias=30):
     """Panics dos últimos `dias` dias. Copia (sem apagar) para uma pasta temporária, igual ao Panic full,
     porque listar a pasta de relatórios direto falha em alguns iOS."""
@@ -430,6 +461,19 @@ async def testes_cabo(serial=None):
                     "A placa vê a peça, mas o cabo não testa se ela funciona. Teste no aparelho: " + teste + ".")
             else:
                 add(k, t2, "nc", "Não confirmado", "Não deu para confirmar pelo cabo neste modelo. Teste no aparelho: " + teste + ".")
+        st_fid = await autoteste_faceid(diag)
+        tec["pearl_selftest"] = st_fid
+        if st_fid is not None:
+            for it in itens:
+                if it["id"] == "faceid":
+                    if st_fid == 0:
+                        it.update(estado="ok", valor="Autoteste OK", detalhe="O próprio Face ID informou que passou no autoteste.")
+                    else:
+                        it.update(estado="falha", valor="Autoteste falhou",
+                                  detalhe="O Face ID informou falha no autoteste (código %d). Projetor de pontos, câmera infravermelha ou flex." % st_fid)
+            if not any(i["id"] == "faceid" for i in itens):
+                add("faceid", "Face ID", "ok" if st_fid == 0 else "falha", "Autoteste OK" if st_fid == 0 else "Autoteste falhou",
+                    "" if st_fid == 0 else "Código %d no autoteste do Face ID." % st_fid)
         add("tela", "Tela", "info", "Conferir no aparelho", "Toque, True Tone e Peças e Histórico de Serviço: confira em Ajustes.")
         at = info.get("ActivationState")
         add("ativ", "Ativação", "ok" if at == "Activated" else "falha", "Ativado" if at == "Activated" else (at or "?"),
@@ -979,6 +1023,13 @@ async def le_pecas(serial=None, completo=False):
         peca("camera_frontal", "Câmera frontal", front, gravado.get("camera_frontal"), "")
         fid = _varre(nos.get("faceid", {}))
         peca("faceid", "Face ID (câmera infravermelha / projetor)", fid[0]["valor"] if fid else None, gravado.get("faceid"), "")
+        stf = _acha_chave(nos.get("faceid", {}), "PearlSelfTestResult")
+        if stf is not None:
+            for p_ in pecas:
+                if p_["id"] == "faceid":
+                    ok_ = str(stf) == "0"
+                    p_.update(estado="ok" if ok_ else "falha", valor="Autoteste OK" if ok_ else "Autoteste falhou (código %s)" % stf,
+                              nota="Resultado do autoteste que o próprio Face ID publica (PearlSelfTestResult = %s)." % stf)
         tl = _varre(nos.get("tela", {}))
         peca("tela", "Tela", tl[0]["valor"] if tl else None, gravado.get("tela"),
              "O iOS não diz pelo cabo se a tela é original. Confira em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
