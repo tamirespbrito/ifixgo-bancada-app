@@ -1,8 +1,7 @@
 name: Montar programa
 
-# Monta o iFix Go Bancada para Mac e Windows. O Mac sai em versão Intel, que também abre
-# nos Macs com chip M1 em diante (pelo Rosetta): as máquinas Apple Silicon do GitHub
-# ficavam presas na fila e derrubavam a montagem.
+# Monta o iFix Go Bancada para Mac (Intel e M1 em diante) e Windows. Se a máquina Apple
+# Silicon do GitHub ficar presa na fila, a versão Intel continua abrindo nos M1 pelo Rosetta.
 # Todo envio para a main monta os três arquivos e publica na página Releases, com o
 # número de VERSAO de app/main.py (ex.: v1.0.0). Também roda na mão em Actions.
 on:
@@ -21,9 +20,12 @@ jobs:
         include:
           - os: macos-15-intel
             nome: Mac-Intel
+          - os: macos-14
+            nome: Mac-M1
           - os: windows-latest
             nome: Windows
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.nome == 'Mac-M1' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
