@@ -339,15 +339,24 @@ function vigia(){
       if(!r.ok){ if(ST.st!=="erro"||ST.erro!==r.msg){ ST.st="erro"; ST.erro=r.msg; ST.cod=r.codigo||null; pinta(); } return; }
       const l=r.dados||[];
       if(!l.length){ if(ST.st!=="sem"){ Object.assign(ST,{st:"sem",serial:null,rel:null,pan:null}); pinta(); } return; }
-      if(l[0].serial!==ST.serial||ST.st==="sem"||ST.st==="procurando"||(ST.st==="erro"&&ST.cod!=="confiar"&&ST.cod!=="senha")) ler(l[0].serial);
+      // mais de um aparelho no cabo: o que acabou de ser ligado ganha a vez; o técnico pode trocar no cartão
+      ST.lista=l.map(x=>x.serial); ST.vistos=ST.vistos||new Set();
+      const novo=ST.lista.find(x=>!ST.vistos.has(x)); ST.lista.forEach(x=>ST.vistos.add(x));
+      if(novo&&ST.vistos.size>1) ST.fixo=novo;
+      const alvo=(ST.fixo&&ST.lista.includes(ST.fixo))?ST.fixo:l[0].serial;
+      if(alvo!==ST.serial||ST.st==="sem"||ST.st==="procurando"||(ST.st==="erro"&&ST.cod!=="confiar"&&ST.cod!=="senha")) ler(alvo);
+      pintaDev();
     });
   },2500);
 }
+document.addEventListener("click",e=>{ if(!e.target.closest("[data-trocaap]")||!ST.lista) return;
+  const i=ST.lista.indexOf(ST.serial); ST.fixo=ST.lista[(i+1)%ST.lista.length]; ler(ST.fixo); });
 function pintaDev(){
   const d=$("dev");
-  if(ST.st==="lido"){ const a=ST.rel.aparelho||{}; d.innerHTML=`<b>${esc(nomeDe(a.identificador))}</b>${a.ios?"iOS "+esc(a.ios)+(a.build?" ("+esc(a.build)+")":""):""}<br><span class="pt on"></span>Conectado por USB`; }
+  const troca=(ST.lista&&ST.lista.length>1)?`<br><button class="vis" style="font-size:13px;margin-top:4px" data-trocaap="1">${ST.lista.length} aparelhos no cabo · trocar</button>`:"";
+  if(ST.st==="lido"){ const a=ST.rel.aparelho||{}; d.innerHTML=`<b>${esc(nomeDe(a.identificador))}</b>${a.ios?"iOS "+esc(a.ios)+(a.build?" ("+esc(a.build)+")":""):""}<br><span class="pt on"></span>Conectado por USB${troca}`; return; }
   else if(ST.st==="lendo") d.innerHTML='<span class="pt on"></span>lendo o aparelho…';
-  else if(ST.st==="erro") d.innerHTML='<span class="pt"></span>aparelho sem leitura';
+  else if(ST.st==="erro") d.innerHTML='<span class="pt"></span>aparelho sem leitura'+troca;
   else d.innerHTML='<span class="pt"></span>nenhum aparelho no cabo';
 }
 function telaAp(){
