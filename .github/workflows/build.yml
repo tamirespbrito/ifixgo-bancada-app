@@ -32,7 +32,14 @@ jobs:
           - os: windows-latest
             nome: Publico-Windows
             edicao: publica
+          - os: macos-15
+            nome: Mac-AppleSilicon
+            edicao: empresa
+          - os: macos-15
+            nome: Publico-Mac-AppleSilicon
+            edicao: publica
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ contains(matrix.nome, 'AppleSilicon') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
