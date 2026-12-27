@@ -21,8 +21,9 @@ import webview
 
 import leitor
 import relatorio
+import imeiinfo
 
-VERSAO = "1.7.3"
+VERSAO = "1.8.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -269,6 +270,78 @@ class Api:
             import webbrowser
             webbrowser.open(url)
             return True
+        return _resp(faz)
+
+    # ---------------------------------------------------------------- 1.8: consulta IMEI (IMEI.info)
+    def imei_cfg(self, comando="ler", texto=None):
+        def faz():
+            if comando == "gravar":
+                d = json.loads(texto or "{}")
+                d = {k: v for k, v in d.items() if k in ("chave", "servico", "servico_nome")}
+                if "chave" in d:
+                    d["chave"] = (d["chave"] or "").strip()
+                return imeiinfo.grava_cfg(pasta_dados(), d)
+            if comando == "apagar":
+                try:
+                    os.remove(os.path.join(pasta_dados(), "imeiinfo.json"))
+                except Exception:
+                    pass
+                return imeiinfo.publico({})
+            return imeiinfo.publico(imeiinfo.le_cfg(pasta_dados()))
+        return _resp(faz)
+
+    def _imei_chave(self):
+        return imeiinfo.le_cfg(pasta_dados()).get("chave")
+
+    def imei_conta(self):
+        def faz():
+            try:
+                return imeiinfo.conta(self._imei_chave())
+            except imeiinfo.ErroImei as e:
+                raise leitor.ErroLeitura("imei", str(e))
+        return _resp(faz)
+
+    def imei_servicos(self):
+        def faz():
+            try:
+                return imeiinfo.servicos(self._imei_chave())
+            except imeiinfo.ErroImei as e:
+                raise leitor.ErroLeitura("imei", str(e))
+        return _resp(faz)
+
+    def imei_consulta(self, imei, extra=None):
+        def faz():
+            cfg = imeiinfo.le_cfg(pasta_dados())
+            try:
+                r = imeiinfo.consulta(cfg.get("chave"), cfg.get("servico"), imei)
+            except imeiinfo.ErroImei as e:
+                raise leitor.ErroLeitura("imei", str(e))
+            r["quando"] = time.strftime("%d/%m/%Y %H:%M")
+            r["servico_nome"] = cfg.get("servico_nome")
+            if extra:
+                try:
+                    r.update({k: v for k, v in json.loads(extra).items() if k in ("aparelho", "serie", "cliente", "os")})
+                except Exception:
+                    pass
+            arq = os.path.join(pasta_dados(), "consultas_imei.json")
+            try:
+                with open(arq, encoding="utf-8") as f:
+                    lst = json.load(f)
+            except Exception:
+                lst = []
+            lst.append({k: r.get(k) for k in ("imei", "quando", "servico", "servico_nome", "resumo", "aparelho", "serie", "cliente", "os")})
+            with open(arq, "w", encoding="utf-8") as f:
+                json.dump(lst[-2000:], f, ensure_ascii=False)
+            return r
+        return _resp(faz)
+
+    def imei_historico(self):
+        def faz():
+            try:
+                with open(os.path.join(pasta_dados(), "consultas_imei.json"), encoding="utf-8") as f:
+                    return json.load(f)[::-1][:300]
+            except Exception:
+                return []
         return _resp(faz)
 
     def acao(self, qual, serial=None):
