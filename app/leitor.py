@@ -1089,8 +1089,28 @@ async def le_pecas(serial=None, completo=False):
                     p_.update(estado="ok" if ok_ else "falha", valor="Autoteste OK" if ok_ else "Autoteste falhou (código %s)" % stf,
                               nota="Resultado do autoteste que o próprio Face ID publica (PearlSelfTestResult = %s)." % stf)
         tl = _varre(nos.get("tela", {}))
+        # Panel_ID (AppleCLCD2/IOMobileFramebuffer): "SERIAL+...+...". O 1º bloco é o serial do painel.
+        painel_id = _texto(_acha_chave(nos.get("tela", {}), "Panel_ID")) or ""
+        painel_ok = None
+        if painel_id:
+            blocos = [b for b in painel_id.split("+")]
+            prim = (blocos[0] if blocos else "").strip()
+            if _re.fullmatch(r"[A-Z0-9]{12,20}", prim or "") and not _re.fullmatch(r"0+", prim):
+                tela_serial = tela_serial or prim
+                painel_ok = True
+            else:
+                painel_ok = False
+        elif nos.get("tela"):
+            painel_ok = False
         peca("tela", "Tela", tela_serial or (tl[0]["valor"] if tl else None), gravado.get("tela"),
              "O iOS não diz pelo cabo se a tela é original. Confira em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
+        for p_ in pecas:
+            if p_["id"] == "tela":
+                p_["painel_id"] = painel_id or None
+                if painel_ok is False:
+                    p_.update(estado="falha", valor="Sem identificação de fábrica",
+                              nota="A tela não informa o código de fábrica do painel (Panel_ID vazio ou inválido). "
+                                   "Isso é típico de tela paralela. Confirme em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
 
         # Face ID: propriedades de autoteste/estado que o driver publica
         fid_estado = []

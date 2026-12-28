@@ -23,7 +23,7 @@ import leitor
 import relatorio
 import imeiinfo
 
-VERSAO = "1.8.0"
+VERSAO = "1.8.1"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -181,7 +181,7 @@ class Api:
                     memo = {}
                 chave = d.get("aparelho_serie") or serial or "?"
                 for p in d.get("pecas", []):
-                    if p["id"] != "tela" or not p.get("serial"):
+                    if p["id"] != "tela" or not p.get("serial") or p.get("estado") == "falha":
                         continue
                     antes = memo.get(chave)
                     if antes and antes != p["serial"]:
