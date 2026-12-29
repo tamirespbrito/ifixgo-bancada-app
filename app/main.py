@@ -23,7 +23,7 @@ import leitor
 import relatorio
 import imeiinfo
 
-VERSAO = "1.8.3"
+VERSAO = "1.8.4"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 

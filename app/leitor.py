@@ -171,7 +171,7 @@ async def le_aparelho(serial=None):
                 "cor": info.get("DeviceColor"),
                 "classe": info.get("DeviceClass"),
                 "armazenamento_total": _num(disco, "TotalDiskCapacity") or info.get("TotalDiskCapacity"),
-                "armazenamento_livre": livre_total if livre_total is not None else livre_real,
+                "armazenamento_livre": livre_real if livre_real is not None else livre_total,
                 "armazenamento_livre_agora": livre_real,
                 "armazenamento_liberavel": (livre_total - livre_real) if (livre_real is not None and livre_total is not None and livre_total > livre_real) else None,
                 "disco": disco_num,
@@ -452,13 +452,14 @@ async def testes_cabo(serial=None):
             add("temp", "Temperatura", "nc", "Não informada", "Este aparelho não informa a temperatura pelo cabo.")
         tot = _num(disco, "TotalDataCapacity")
         agora, comlib = _num(disco, "AmountDataAvailable"), _num(disco, "TotalDataAvailable")
-        livre = comlib if comlib is not None else agora
+        livre = agora if agora is not None else comlib
         if tot and livre is not None:
             pl = livre / tot * 100
             g = lambda x: ("%.1f GB" % (x / 1e9)).replace(".", ",")
             det = "Com menos de 10% livre o iOS fica lento e pode falhar atualização."
             if agora is not None and comlib is not None and comlib > agora:
-                det = "%s livres agora + %s que o iPhone libera sozinho (cache e fotos do iCloud). " % (g(agora), g(comlib - agora)) + det
+                det = ("Livre agora. O iOS ainda pode liberar até %s (cache e arquivos temporários), "
+                       "por isso o Ajustes costuma mostrar um número um pouco maior. " % g(comlib - agora)) + det
             add("disco", "Armazenamento", "ok" if pl >= 10 else "atencao", g(livre) + " livres", det)
         bb = info.get("BasebandVersion")
         add("baseband", "Modem (baseband)", "ok" if bb else "falha", "Detectado" if bb else "Sem resposta",
