@@ -309,6 +309,34 @@ async def _ioreg_tem(diag, classes):
     return None
 
 
+def painel_serial(painel_id):
+    """Panel_ID = 'SERIAL+...'. Devolve (serial, valido)."""
+    if not painel_id:
+        return None, False
+    prim = str(painel_id).split("+")[0].strip()
+    if _re.fullmatch(r"[A-Z0-9]{12,20}", prim) and not _re.fullmatch(r"0+", prim):
+        return prim, True
+    return None, False
+
+
+async def le_panel_id(diag):
+    for cl in ("AppleCLCD2", "AppleCLCD", "IOMobileFramebuffer"):
+        try:
+            r = await diag.ioregistry(ioclass=cl)
+        except Exception:
+            r = None
+        if r:
+            v = _texto(_acha_chave(r, "Panel_ID"))
+            if v:
+                return v, True
+            tem = True
+        else:
+            tem = False
+        if tem:
+            return None, True
+    return None, False
+
+
 def _acha_chave(no, chave, prof=0):
     if prof > 10:
         return None
@@ -508,7 +536,17 @@ async def testes_cabo(serial=None):
             if not any(i["id"] == "faceid" for i in itens):
                 add("faceid", "Face ID", "ok" if st_fid == 0 else "falha", "Autoteste OK" if st_fid == 0 else "Autoteste falhou",
                     "" if st_fid == 0 else "Código %d no autoteste do Face ID." % st_fid)
-        add("tela", "Tela", "info", "Conferir no aparelho", "Toque, True Tone e Peças e Histórico de Serviço: confira em Ajustes.")
+        pid, tem_tela = await le_panel_id(diag)
+        tec["panel_id"] = pid
+        ps, pv = painel_serial(pid)
+        if pv:
+            add("tela", "Tela", "ok", "Identificada", "Serial do painel " + ps + ". Original ou não, confirme em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
+            itens[-1]["serial"] = ps
+        elif tem_tela:
+            add("tela", "Tela", "falha", "Sem identificação de fábrica",
+                "A tela não informa o código de fábrica do painel (Panel_ID). Isso é típico de tela paralela. Confirme em Ajustes › Geral › Sobre › Peças e Histórico de Serviço.")
+        else:
+            add("tela", "Tela", "info", "Conferir no aparelho", "Toque, True Tone e Peças e Histórico de Serviço: confira em Ajustes.")
         at = info.get("ActivationState")
         add("ativ", "Ativação", "ok" if at == "Activated" else "falha", "Ativado" if at == "Activated" else (at or "?"),
             "" if at == "Activated" else "Não ativado ou em Bloqueio de Ativação: registre na OS. A iFix Go não remove bloqueio.")
@@ -541,7 +579,7 @@ async def testes_cabo(serial=None):
         await _fecha(diag, "close", "aclose")
         tec.update({"modelo": info.get("ProductType"), "ios": info.get("ProductVersion"), "build": info.get("BuildVersion"),
                     "chaves_bateria": sorted(list(io.keys()))[:80], "chaves_disco": {k: v for k, v in disco.items() if isinstance(v, (int, float))}})
-        return {"itens": itens, "tecnico": tec, "panics": pans or []}
+        return {"itens": itens, "tecnico": tec, "panics": pans or [], "serie": info.get("SerialNumber")}
     finally:
         await _fecha(ld, "close", "aclose")
 
@@ -1093,13 +1131,9 @@ async def le_pecas(serial=None, completo=False):
         painel_id = _texto(_acha_chave(nos.get("tela", {}), "Panel_ID")) or ""
         painel_ok = None
         if painel_id:
-            blocos = [b for b in painel_id.split("+")]
-            prim = (blocos[0] if blocos else "").strip()
-            if _re.fullmatch(r"[A-Z0-9]{12,20}", prim or "") and not _re.fullmatch(r"0+", prim):
-                tela_serial = tela_serial or prim
-                painel_ok = True
-            else:
-                painel_ok = False
+            ps_, painel_ok = painel_serial(painel_id)
+            if painel_ok:
+                tela_serial = tela_serial or ps_
         elif nos.get("tela"):
             painel_ok = False
         peca("tela", "Tela", tela_serial or (tl[0]["valor"] if tl else None), gravado.get("tela"),

@@ -23,7 +23,7 @@ import leitor
 import relatorio
 import imeiinfo
 
-VERSAO = "1.8.1"
+VERSAO = "1.8.2"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -133,7 +133,34 @@ class Api:
 
     # ---------------------------------------------------------------- 1.5: ferramentas
     def testes(self, serial=None):
-        return _resp(lambda: leitor.roda(leitor.testes_cabo(serial)))
+        def faz():
+            d = leitor.roda(leitor.testes_cabo(serial))
+            try:
+                arq = os.path.join(pasta_dados(), "telas.json")
+                try:
+                    with open(arq, encoding="utf-8") as f:
+                        memo = json.load(f)
+                except Exception:
+                    memo = {}
+                chave = None
+                if isinstance(d, dict):
+                    chave = (d.get("aparelho") or {}).get("SerialNumber") if isinstance(d.get("aparelho"), dict) else None
+                    chave = chave or d.get("serie") or serial
+                itens = d.get("itens", []) if isinstance(d, dict) else []
+                for it in itens:
+                    if it.get("id") == "tela" and it.get("serial") and chave:
+                        antes = memo.get(chave)
+                        if antes and antes != it["serial"]:
+                            it.update(estado="falha", valor="Tela trocada",
+                                      detalhe="Na última leitura deste aparelho a tela tinha o serial %s. Agora é %s." % (antes, it["serial"]))
+                        elif not antes:
+                            memo[chave] = it["serial"]
+                            with open(arq, "w", encoding="utf-8") as f:
+                                json.dump(memo, f)
+            except Exception:
+                pass
+            return d
+        return _resp(faz)
 
     def _escolhe_arquivo(self, nome):
         mesa = os.path.join(os.path.expanduser("~"), "Desktop")
