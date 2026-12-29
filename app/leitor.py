@@ -1281,6 +1281,17 @@ async def le_nand(serial=None):
                         junta(v, prof + 1)
             junta(r)
         await _fecha(diag, "close", "aclose")
+        afc_info = {}
+        try:
+            from pymobiledevice3.services.afc import AfcService
+            afc = AfcService(ld)
+            r_ = afc.get_device_info()
+            if hasattr(r_, "__await__"):
+                r_ = await r_
+            afc_info = {k: v for k, v in (r_ or {}).items() if k.startswith("FS")}
+            await _fecha(afc, "close", "aclose")
+        except Exception as e:
+            afc_info = {"erro": type(e).__name__}
         texto = " ".join(str(v) for v in props.values()).upper()
         fab = next((n for k, n in FAB if k in texto), None)
         celula = next((t for t in ("QLC", "TLC", "MLC", "SLC") if t in texto), None)
@@ -1292,6 +1303,7 @@ async def le_nand(serial=None):
                 "livre": _num(disco, "AmountDataAvailable"), "livre_total": _num(disco, "TotalDataAvailable"),
                 "sistema": _num(disco, "TotalSystemCapacity"),
                 "disco": {k: v for k, v in disco.items() if isinstance(v, (int, float)) and not isinstance(v, bool)},
+                "afc": afc_info,
                 "propriedades": props}
     finally:
         await _fecha(ld, "close", "aclose")
