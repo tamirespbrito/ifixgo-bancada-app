@@ -407,7 +407,7 @@ function telaAp(){
       <tr><td>Ativação</td><td class="${ativ==="Ativado"?"ok":"mau"}">${esc(ativ)}</td></tr><tr><td>Buscar iPhone</td><td class="${busc==="Desativado"?"ok":"wa"}">${esc(busc)}</td></tr></table></div>
     <div style="display:flex;flex-direction:column;gap:12px">
       <div class="box ring"><div><small>Saúde da bateria</small><br><b class="${sau!=null&&sau>=80?"ok":"wa"}" style="font-size:22px">${estB}</b><br><button class="btn gh" style="padding:5px 10px;font-size:12px;margin:6px 0 4px" data-ac="batdet">Ver detalhes</button><br><small>Ciclos: ${b.ciclos??"—"}${b.capacidade_atual_mah&&b.capacidade_projeto_mah?" · "+b.capacidade_atual_mah+"/"+b.capacidade_projeto_mah+" mAh":""}${b.temperatura_c?" · "+pct(b.temperatura_c)+" °C":""}</small></div>${anel(sau,corB,sau==null?"—":pct(sau)+"%")}</div>
-      ${capa?`<div class="box ring"><div><small>Armazenamento</small><br><b>${usado!=null?"Usado "+gb(usado)+" · livre "+gb(livre):capa}</b>${a.armazenamento_liberavel?`<br><small>+ ${gb(a.armazenamento_liberavel)} que o iPhone pode liberar sozinho</small>`:""}</div>${anel(pUso,"#3b82f6",capa)}</div>`:""}
+      ${capa?`<div class="box ring"><div><small>Armazenamento</small><br><b>${usado!=null?"Usado "+gb(usado)+" · livre "+gb(livre):capa}</b>${a.armazenamento_liberavel?`<br><small>${gb(a.armazenamento_livre_agora)} livres agora + ${gb(a.armazenamento_liberavel)} que o iPhone libera sozinho (cache e fotos do iCloud)</small>`:""}</div>${anel(pUso,"#3b82f6",capa)}</div>`:""}
       <div class="box res">${res.map(x=>`<div><span>${esc(x[0])}</span><b class="${x[2]}">${esc(x[1])}</b></div>`).join("")}</div>
     </div></div>
     ${av.length?`<p class="nota">${av.map(esc).join("<br>")}</p>`:""}
@@ -606,7 +606,24 @@ function telaUsb(){
    <div id="usbRes" style="margin-top:6px">${usbResHtml()}</div></div>`;
 }
 /* ---- análise térmica ---- */
-const TERM={amb:"",lin:[{comp:"",t:""}]};
+const TERM={amb:"",lin:[{comp:"",t:""}],fonte:"",buscando:false};
+(function(){ try{ const m=localStorage.getItem("ifg_amb_manual"); if(m){ TERM.amb=m; TERM.fonte="manual"; } }catch(e){} })();
+function ambAuto(forcar){
+  if(TERM.buscando||(TERM.fonte==="manual"&&!forcar)||(TERM.fonte==="clima"&&!forcar&&Date.now()-(TERM.quando||0)<15*60e3)) return;
+  if(!temApi()) return;
+  TERM.buscando=true;
+  chama("temp_ambiente").then(r=>{ TERM.buscando=false;
+    if(r.ok&&r.dados&&r.dados.c!=null){ TERM.amb=String(r.dados.c).replace(".",","); TERM.fonte="clima"; TERM.quando=Date.now(); TERM.local=r.dados.local||"";
+      try{ localStorage.removeItem("ifg_amb_manual"); }catch(e){} }
+    else TERM.erroAmb=r.msg||"sem internet";
+    if(ST.aba==="term") pinta(true); });
+}
+function ambNota(){
+  if(TERM.buscando) return "Buscando a temperatura de agora…";
+  if(TERM.fonte==="clima") return `Automático: temperatura de agora em ${esc(TERM.local||"Guarulhos")}. Bancada com ar-condicionado? Digite a da sala e ela fica guardada.`;
+  if(TERM.fonte==="manual") return "Valor digitado por você, guardado para as próximas vezes.";
+  return TERM.erroAmb?"Não consegui buscar a temperatura ("+esc(TERM.erroAmb)+"). Digite a da sala.":"";
+}
 function termVer(l,amb){
   const t=num(l.t); if(t===null) return null;
   if(amb===null) return ["wa","informe a temperatura ambiente para comparar"];
@@ -633,6 +650,7 @@ function linTermHtml(){
 function telaTerm(){
   return `<div class="box"><b style="font-size:17px">Temperatura do aparelho</b>
      <div class="form" style="grid-template-columns:minmax(0,220px);margin-top:10px"><label>Temperatura ambiente (°C)<input id="tAmb" inputmode="decimal" placeholder="25" value="${esc(TERM.amb)}"></label></div>
+     <p class="nota" id="ambNota" style="margin:6px 0 0">${ambNota()} ${TERM.fonte==="manual"?'<a href="#" data-ac="ambclima">Usar a do clima</a>':""}</p>
      <div id="vivoTerm" style="margin-top:10px">${vivoTermHtml()}</div></div>
    <div class="box" style="margin-top:12px"><b style="font-size:17px">Componentes na câmera térmica</b><p style="margin:4px 0 0">Meça com a placa alimentada, logo depois do start. É a diferença para o ambiente que acusa o componente, não o número sozinho.</p>
      <div id="termLin">${linTermHtml()}</div><div style="margin-top:10px"><button class="btn gh" data-ac="tmais">+ Componente</button></div></div>
@@ -714,7 +732,7 @@ function atualizaVivo(){
 document.addEventListener("input",e=>{
   const k=e.target.dataset&&e.target.dataset.usb;
   if(k){ USBF[k]=e.target.value; $("usbRes").innerHTML=usbResHtml(); return; }
-  if(e.target.id==="tAmb"){ TERM.amb=e.target.value; atualizaVivo(); $("termLin").querySelectorAll(".tlin").forEach((d,i)=>{ const v=termVer(TERM.lin[i],num(TERM.amb)); let x=d.querySelector(".tver"); if(x) x.remove(); if(v){ x=document.createElement("div"); x.className="tver "+v[0]; x.textContent=v[1]; d.appendChild(x);} }); return; }
+  if(e.target.id==="tAmb"){ TERM.amb=e.target.value; TERM.fonte="manual"; try{ localStorage.setItem("ifg_amb_manual",TERM.amb); }catch(_){} { const an=$("ambNota"); if(an) an.textContent="Valor digitado por você, guardado para as próximas vezes."; } atualizaVivo(); $("termLin").querySelectorAll(".tlin").forEach((d,i)=>{ const v=termVer(TERM.lin[i],num(TERM.amb)); let x=d.querySelector(".tver"); if(x) x.remove(); if(v){ x=document.createElement("div"); x.className="tver "+v[0]; x.textContent=v[1]; d.appendChild(x);} }); return; }
   const tc=e.target.dataset&&e.target.dataset.t;
   if(tc){ const d=e.target.closest(".tlin"), i=+d.dataset.i; TERM.lin[i][tc]=e.target.value;
     if(tc==="t"){ const v=termVer(TERM.lin[i],num(TERM.amb)); let x=d.querySelector(".tver"); if(x) x.remove(); if(v){ x=document.createElement("div"); x.className="tver "+v[0]; x.textContent=v[1]; d.appendChild(x);} } }
@@ -722,6 +740,7 @@ document.addEventListener("input",e=>{
 document.addEventListener("change",e=>{ const k=e.target.dataset&&e.target.dataset.usb; if(k&&e.target.tagName==="SELECT"){ USBF[k]=e.target.value; $("usbRes").innerHTML=usbResHtml(); } });
 document.addEventListener("click",e=>{
   const x=e.target.closest("[data-tx]"); if(x){ TERM.lin.splice(+x.dataset.tx,1); if(!TERM.lin.length) TERM.lin=[{comp:"",t:""}]; $("termLin").innerHTML=linTermHtml(); return; }
+  if(e.target.closest('[data-ac="ambclima"]')){ e.preventDefault(); TERM.fonte=""; try{ localStorage.removeItem("ifg_amb_manual"); }catch(_){} ambAuto(true); pinta(true); return; }
   const m=e.target.closest('[data-ac="tmais"]'); if(m){ TERM.lin.push({comp:"",t:""}); $("termLin").innerHTML=linTermHtml(); const ins=$("termLin").querySelectorAll('input[data-t="comp"]'); ins[ins.length-1].focus(); }
 });
 
@@ -756,7 +775,7 @@ function pinta(forcar){
   $("main").innerHTML = ST.aba==="ap"
     ? `<h1>Aparelho e bateria</h1><p class="h1sub">iOS, série, bateria, armazenamento, ativação e Buscar iPhone.</p>`+(window.X15resumo?X15resumo():"")+telaAp()
     : ST.aba==="usb" ? `<h1>Analisador USB</h1><p class="h1sub">A carga ao vivo pelo cabo e as leituras do testador USB.</p>`+telaUsb()
-    : ST.aba==="term" ? `<h1>Análise térmica</h1><p class="h1sub">A temperatura da bateria ao vivo e os componentes contra o ambiente.</p>`+telaTerm()
+    : ST.aba==="term" ? (ambAuto(),"")+`<h1>Análise térmica</h1><p class="h1sub">A temperatura da bateria ao vivo e os componentes contra o ambiente.</p>`+telaTerm()
     : `<h1>Panic full</h1><p class="h1sub">Do aparelho no cabo, de um arquivo .ips ou do texto colado.</p>`+telaPn();
 }
 function copiaPanics(){
@@ -1311,7 +1330,7 @@ window.X15resumo=function(){
   if(!X.tst) return `<div class="box" style="margin-bottom:12px"><b>Preparando os testes automáticos…</b></div>`;
   const it=X.tst.itens, c={}; it.forEach(i=>c[i.estado]=(c[i.estado]||0)+1);
   const prob=it.filter(i=>i.estado==="falha"||i.estado==="atencao");
-  (X.pecas&&X.pecas.pecas||[]).filter(p=>p.estado==="falha").forEach(p=>prob.push({titulo:p.nome,valor:p.valor,estado:"falha"}));
+  (X.pecas&&X.pecas.pecas||[]).filter(p=>p.estado==="falha"&&!it.some(i=>i.id===p.id&&(i.estado==="falha"||i.estado==="atencao"))).forEach(p=>prob.push({titulo:p.nome,valor:p.valor,estado:"falha"}));
   const cor={falha:"var(--bad)",atencao:"var(--warn)"};
   return `<div class="box" style="margin-bottom:12px;border:1px solid ${prob.some(p=>p.estado==="falha")?"var(--bad)":prob.length?"var(--warn)":"var(--ok)"}">
    <div class="top" style="margin:0"><b style="font-size:17px;color:${prob.some(p=>p.estado==="falha")?"var(--bad)":prob.length?"var(--warn)":"var(--ok)"}">${prob.length?"Problemas detectados":"Nenhum problema encontrado pelo cabo"}</b>

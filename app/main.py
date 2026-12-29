@@ -23,7 +23,7 @@ import leitor
 import relatorio
 import imeiinfo
 
-VERSAO = "1.8.2"
+VERSAO = "1.8.3"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -289,6 +289,29 @@ class Api:
                     out.append({"nome": n, "tamanho": os.path.getsize(os.path.join(pasta, n))})
             return out
         return _resp(faz)
+
+    def temp_ambiente(self):
+        """Temperatura de agora em Guarulhos (Open-Meteo, sem chave)."""
+        def faz():
+            import urllib.request
+            url = ("https://api.open-meteo.com/v1/forecast?latitude=-23.4628&longitude=-46.5333"
+                   "&current=temperature_2m&timezone=America%2FSao_Paulo")
+            import ssl
+            try:
+                import certifi
+                ctx = ssl.create_default_context(cafile=certifi.where())
+            except Exception:
+                ctx = ssl.create_default_context()
+            with urllib.request.urlopen(url, timeout=8, context=ctx) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            c = (d.get("current") or {}).get("temperature_2m")
+            if c is None:
+                raise RuntimeError("serviço de clima sem resposta")
+            return {"c": round(float(c), 1), "local": "Guarulhos"}
+        try:
+            return _resp(faz)
+        except Exception as e:
+            return {"ok": False, "msg": str(e)}
 
     def abrir_url(self, url):
         def faz():
