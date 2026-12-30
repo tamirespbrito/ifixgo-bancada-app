@@ -644,13 +644,28 @@ async def lista_apps(serial=None):
         ip = InstallationProxyService(lockdown=ld)
         apps = await ip.get_apps(application_type="User", calculate_sizes=True)
         await _fecha(ip, "close", "aclose")
+        icones = {}
+        try:
+            from pymobiledevice3.services.springboard import SpringBoardServicesService
+            sb = SpringBoardServicesService(ld)
+            for bid in list((apps or {}).keys())[:400]:
+                try:
+                    d = await sb.get_icon_pngdata(bid)
+                    if d:
+                        icones[bid] = "data:image/png;base64," + base64.b64encode(d).decode()
+                except Exception:
+                    continue
+            await _fecha(sb, "close", "aclose")
+        except Exception:
+            pass
     finally:
         await _fecha(ld, "close", "aclose")
     out = []
     for bid, a in (apps or {}).items():
         tam = (a.get("StaticDiskUsage") or 0) + (a.get("DynamicDiskUsage") or 0)
         out.append({"nome": a.get("CFBundleDisplayName") or a.get("CFBundleName") or bid, "id": bid,
-                    "versao": a.get("CFBundleShortVersionString") or a.get("CFBundleVersion"), "tamanho": tam or None})
+                    "versao": a.get("CFBundleShortVersionString") or a.get("CFBundleVersion"), "tamanho": tam or None,
+                    "icone": icones.get(bid)})
     out.sort(key=lambda x: str(x["nome"]).lower())
     return out
 
@@ -1218,12 +1233,29 @@ async def tela_simulada(serial=None, max_icones=80):
     try:
         sb = SpringBoardServicesService(ld)
         estado = await sb.get_icon_state()
-        papel = None
-        try:
-            png = await sb.get_wallpaper_preview_image("homescreen")
-            papel = "data:image/png;base64," + base64.b64encode(png).decode() if png else None
-        except Exception:
-            pass
+        papel, papel_tipo = None, None
+        # Fundo puro (sem ícones). A "preview" do iOS novo já vem com os ícones desenhados.
+        for nome in ("get_wallpaper_pngdata", "get_home_screen_wallpaper_pngdata"):
+            f = getattr(sb, nome, None)
+            if not f or papel:
+                continue
+            try:
+                png = f()
+                if hasattr(png, "__await__"):
+                    png = await png
+                if png:
+                    papel, papel_tipo = "data:image/png;base64," + base64.b64encode(png).decode(), "puro"
+            except Exception:
+                pass
+        if not papel:
+            try:
+                png = await sb.get_wallpaper_preview_image("homescreen")
+                if png:
+                    papel, papel_tipo = "data:image/png;base64," + base64.b64encode(png).decode(), "previa"
+            except Exception:
+                pass
+
+        TAM = {"small": (2, 2), "medium": (4, 2), "large": (4, 4), "extralarge": (4, 4)}
 
         def item(x):
             if isinstance(x, dict):
@@ -1234,8 +1266,9 @@ async def tela_simulada(serial=None, max_icones=80):
                 bid = x.get("bundleIdentifier")
                 if bid:
                     return {"tipo": "app", "nome": x.get("displayName") or bid.split(".")[-1], "id": bid}
-                if x.get("elementType") == "widget" or x.get("iconType") == "custom":
-                    return {"tipo": "widget", "nome": x.get("displayName") or "Widget"}
+                if x.get("elementType") == "widget" or x.get("iconType") == "custom" or x.get("gridSize"):
+                    c, l = TAM.get(str(x.get("gridSize") or "small").lower(), (2, 2))
+                    return {"tipo": "widget", "nome": x.get("displayName") or "Widget", "c": c, "l": l}
             return None
         doca = [i for i in (item(x) for x in (estado[0] if estado else [])) if i]
         paginas = [[i for i in (item(x) for x in pg) if i] for pg in (estado[1:] if estado else [])]
@@ -1254,7 +1287,7 @@ async def tela_simulada(serial=None, max_icones=80):
             except Exception:
                 continue
         await _fecha(sb, "close", "aclose")
-        return {"doca": doca, "paginas": paginas, "icones": icones, "papel": papel}
+        return {"doca": doca, "paginas": paginas, "icones": icones, "papel": papel, "papel_tipo": papel_tipo}
     finally:
         await _fecha(ld, "close", "aclose")
 
