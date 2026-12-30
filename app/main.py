@@ -22,8 +22,9 @@ import webview
 import leitor
 import relatorio
 import imeiinfo
+import licenca
 
-VERSAO = "1.8.7"
+VERSAO = "1.9.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -55,6 +56,26 @@ def pasta_dados():
     return p
 
 
+def edicao():
+    try:
+        with open(recurso("offline.html"), encoding="utf-8") as f:
+            return "publica" if 'window.EDICAO="publica"' in f.read(4000) else "empresa"
+    except Exception:
+        return "empresa"
+
+
+EDICAO = edicao()
+licenca.configura(pasta_dados())
+
+
+def loja_do_relatorio():
+    """Dados da loja do cliente no relatório: só na edição gratuita com plano em dia."""
+    if EDICAO != "publica" or not licenca.estado().get("pro"):
+        return None
+    l = licenca.loja()
+    return l if l.get("nome") else None
+
+
 def _resp(fn):
     try:
         d = fn()
@@ -76,7 +97,27 @@ class Api:
     """Tudo que a página pode pedir ao programa. O que muda o aparelho só roda depois da confirmação na tela."""
 
     def versao(self):
-        return {"ok": True, "dados": {"versao": VERSAO, "sistema": platform.system()}}
+        return {"ok": True, "dados": {"versao": VERSAO, "sistema": platform.system(), "edicao": EDICAO}}
+
+    # ----- plano pago (edição gratuita) -----
+    def licenca_estado(self, ir_ao_servidor=False):
+        return _resp(lambda: licenca.confirma() if ir_ao_servidor else licenca.estado())
+
+    def licenca_ativar(self, chave):
+        return _resp(lambda: licenca.confirma(chave))
+
+    def licenca_sair(self):
+        return _resp(licenca.sair)
+
+    def loja_cfg(self, acao="ler", texto="{}"):
+        def faz():
+            if acao == "gravar":
+                licenca.grava_loja(json.loads(texto or "{}"))
+            l = dict(licenca.loja())
+            l["tem_logo"] = bool(l.get("logo") and os.path.exists(l["logo"]))
+            l.pop("logo", None)
+            return l
+        return _resp(faz)
 
     def aparelhos(self):
         return _resp(lambda: leitor.roda(leitor.lista_aparelhos()))
@@ -188,7 +229,8 @@ class Api:
                 return None
             if not c.lower().endswith(".pdf"):
                 c += ".pdf"
-            relatorio.gera(c, d, recurso("logo.png"))
+            lj = loja_do_relatorio()
+            relatorio.gera(c, d, (lj or {}).get("logo") if lj else recurso("logo.png"), loja=lj)
             abre_no_sistema(c)
             return c
         return _resp(faz)

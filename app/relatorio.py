@@ -12,7 +12,7 @@ def _t(s):
         .encode("latin-1", "replace").decode("latin-1")
 
 
-def gera(caminho, dados, logo=None):
+def gera(caminho, dados, logo=None, loja=None):
     ap = dados.get("aparelho") or {}
     itens = dados.get("itens") or []
     pdf = FPDF(format="A4")
@@ -28,7 +28,14 @@ def gera(caminho, dados, logo=None):
     pdf.cell(115, 7, _t("Relatório de testes do aparelho"), align="R")
     pdf.set_font("Helvetica", "", 9)
     pdf.set_xy(80, 19)
-    pdf.cell(115, 5, _t(time.strftime("%d/%m/%Y %H:%M") + " · iFix Go · ifixgo.com.br"), align="R")
+    if loja:
+        ident = " · ".join(x for x in (loja.get("nome"), loja.get("telefone"), loja.get("site")) if x)
+        pdf.cell(115, 5, _t(time.strftime("%d/%m/%Y %H:%M") + " · " + ident), align="R")
+        if loja.get("endereco"):
+            pdf.set_xy(80, 24)
+            pdf.cell(115, 4, _t(loja["endereco"]), align="R")
+    else:
+        pdf.cell(115, 5, _t(time.strftime("%d/%m/%Y %H:%M") + " · iFix Go · ifixgo.com.br"), align="R")
     pdf.set_draw_color(225, 225, 230)
     pdf.line(15, 30, 195, 30)
     pdf.set_y(34)
@@ -96,6 +103,7 @@ def gera(caminho, dados, logo=None):
     pdf.multi_cell(180, 4, _t("Testes feitos pelo cabo USB com o programa iFix Go Bancada. \"Peça reconhecida\" quer dizer que a "
                               "placa vê a peça, mas não prova que ela funciona. \"Não confirmado\" quer dizer que o aparelho não "
                               "informou o item pelo cabo; não indica defeito. Itens de tela, toque, áudio e câmera "
-                              "devem ser conferidos também no próprio aparelho. Garantia de 1 ano nos reparos da iFix Go."))
+                              "devem ser conferidos também no próprio aparelho. "
+                              + ((loja.get("garantia") or "") if loja else "Garantia de 1 ano nos reparos da iFix Go.")))
     pdf.output(caminho)
     return caminho
