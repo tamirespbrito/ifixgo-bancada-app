@@ -171,7 +171,7 @@ async def le_aparelho(serial=None):
                 "cor": info.get("DeviceColor"),
                 "classe": info.get("DeviceClass"),
                 "armazenamento_total": _num(disco, "TotalDiskCapacity") or info.get("TotalDiskCapacity"),
-                "armazenamento_livre": livre_real if livre_real is not None else livre_total,
+                "armazenamento_livre": livre_ajustes(livre_real, livre_total),
                 "armazenamento_livre_agora": livre_real,
                 "armazenamento_liberavel": (livre_total - livre_real) if (livre_real is not None and livre_total is not None and livre_total > livre_real) else None,
                 "disco": disco_num,
@@ -310,6 +310,19 @@ async def _ioreg_tem(diag, classes):
     return None
 
 
+# O Ajustes soma ao livre de agora só uma parte do que o iOS pode liberar.
+# Medido em 2 aparelhos (12 mini e 15 Pro Max, iOS 26/27): ~21% desse valor.
+FATOR_AJUSTES = 0.21
+
+
+def livre_ajustes(agora, comlib):
+    if agora is None:
+        return comlib
+    if comlib is None or comlib <= agora:
+        return agora
+    return agora + (comlib - agora) * FATOR_AJUSTES
+
+
 def painel_serial(painel_id):
     """Panel_ID = 'SERIAL+...'. Devolve (serial, valido)."""
     if not painel_id:
@@ -441,7 +454,11 @@ async def testes_cabo(serial=None):
         if io.get("IsCharging"):
             add("carga", "Carga", "ok", "Carregando" + (" (%s W)" % ad.get("Watts") if ad.get("Watts") else ""), "")
         elif io.get("ExternalConnected"):
-            add("carga", "Carga", "atencao", "Conectado, sem carregar", "Pode ser Carregamento Otimizado, bateria cheia ou temperatura.")
+            pc = io.get("CurrentCapacity")
+            if isinstance(pc, (int, float)) and pc >= 75:
+                add("carga", "Carga", "info", "Pausada em %s%%" % pc, "Normal: limite de carga em 80% ou Carregamento Otimizado. A entrada de carga está respondendo.")
+            else:
+                add("carga", "Carga", "atencao", "Conectado, sem carregar", "Pode ser Carregamento Otimizado, temperatura alta, cabo/carregador ou conector de carga.")
         else:
             add("carga", "Carga", "info", "Na bateria", "Ligue num carregador para testar a entrada de carga.")
         t = _num(io, "Temperature") or _num(bd, "Temperature")
@@ -452,15 +469,14 @@ async def testes_cabo(serial=None):
             add("temp", "Temperatura", "nc", "Não informada", "Este aparelho não informa a temperatura pelo cabo.")
         tot = _num(disco, "TotalDataCapacity")
         agora, comlib = _num(disco, "AmountDataAvailable"), _num(disco, "TotalDataAvailable")
-        livre = agora if agora is not None else comlib
+        livre = livre_ajustes(agora, comlib)
         if tot and livre is not None:
             pl = livre / tot * 100
             g = lambda x: ("%.1f GB" % (x / 1e9)).replace(".", ",")
             det = "Com menos de 10% livre o iOS fica lento e pode falhar atualização."
-            if agora is not None and comlib is not None and comlib > agora:
-                det = ("Livre agora. O iOS ainda pode liberar até %s (cache e arquivos temporários), "
-                       "por isso o Ajustes costuma mostrar um número um pouco maior. " % g(comlib - agora)) + det
-            add("disco", "Armazenamento", "ok" if pl >= 10 else "atencao", g(livre) + " livres", det)
+            if agora is not None and livre > agora:
+                det = ("Disponível como no Ajustes (aproximado). Livre neste instante: %s. " % g(agora)) + det
+            add("disco", "Armazenamento", "ok" if pl >= 10 else "atencao", "≈ " + g(livre) + " disponíveis", det)
         bb = info.get("BasebandVersion")
         add("baseband", "Modem (baseband)", "ok" if bb else "falha", "Detectado" if bb else "Sem resposta",
             ("Versão " + bb) if bb else "Sem versão do modem: suspeite do baseband (sem IMEI/sem serviço).")
