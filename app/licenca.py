@@ -125,7 +125,7 @@ def estado():
     base = {"edicao": "gratis", "chave": None, "pro": False}
     if not chave:
         return base
-    base["chave"] = chave[:4] + "-…-" + chave[-4:]
+    base["chave"] = chave[:3] + "-…-" + chave[-4:]
     d = confere(cfg.get("comprovante") or "")
     if not d:
         return dict(base, msg="Conecte à internet para confirmar a assinatura.")

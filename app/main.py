@@ -24,7 +24,7 @@ import relatorio
 import imeiinfo
 import licenca
 
-VERSAO = "1.9.0"
+VERSAO = "1.9.1"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -114,8 +114,13 @@ class Api:
             if acao == "gravar":
                 licenca.grava_loja(json.loads(texto or "{}"))
             l = dict(licenca.loja())
-            l["tem_logo"] = bool(l.get("logo") and os.path.exists(l["logo"]))
-            l.pop("logo", None)
+            c = l.pop("logo", None)
+            l["tem_logo"] = bool(c and os.path.exists(c))
+            if l["tem_logo"]:
+                import base64
+                tipo = "png" if c.lower().endswith(".png") else "jpeg"
+                with open(c, "rb") as f:
+                    l["logo_b64"] = "data:image/%s;base64,%s" % (tipo, base64.b64encode(f.read()).decode())
             return l
         return _resp(faz)
 
