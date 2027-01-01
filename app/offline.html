@@ -1455,8 +1455,8 @@ document.addEventListener("click",async e=>{
   const P={st:null,carregando:false,msg:"",erro:"",loja:null,salvo:""};
   const rpp=()=>{ if(ST.aba==="plano") pinta(true); };
   const dt=s=>{ try{ return new Date(s).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric"}); }catch(e){ return s||""; } };
-  function rodape(){ const v=$("ver"); if(!v||!P.st) return; v.textContent=v.textContent.replace(/ · (edição gratuita|plano Pro)$/,"")+(P.st.pro?" · plano Pro":" · edição gratuita"); }
-  function carrega(servidor){ P.carregando=true; chama("licenca_estado",!!servidor).then(r=>{ P.carregando=false; if(r.ok){ P.st=r.dados; P.erro=r.dados.erro||""; P.msg=r.dados.aviso||""; } else P.erro=r.msg; rodape(); if(!P.loja) carregaLoja(); else marca(); rpp(); }); }
+  function rodape(){ const v=$("ver"); if(!v||!P.st) return; v.textContent=v.textContent.replace(/ · (edição gratuita|plano Pro|teste grátis|sem licença)$/,"")+(P.st.pro?(P.st.plano==="teste"?" · teste grátis":" · plano Pro"):" · sem licença"); }
+  function carrega(servidor){ P.carregando=true; chama("licenca_estado",!!servidor).then(r=>{ P.carregando=false; if(r.ok){ P.st=r.dados; P.erro=r.dados.erro||""; P.msg=r.dados.aviso||""; } else P.erro=r.msg; rodape(); if(!P.loja) carregaLoja(); else marca(); bloqueio(); rpp(); }); }
   const LOGO_IFG=($("logoLateral")||{}).src||"";
   function marca(){ const im=$("logoLateral"); if(!im) return; const sub=document.querySelector("aside .sub");
     const usa=P.st&&P.st.pro&&P.loja&&P.loja.logo_b64;
@@ -1467,27 +1467,45 @@ document.addEventListener("click",async e=>{
   window.PLANO=()=>P.st;
   setTimeout(()=>carrega(true),1500);           /* confere a assinatura ao abrir */
   setInterval(()=>carrega(true),6*3600e3);      /* e a cada 6 horas com o programa aberto */
+  function bloqueio(){
+    let ov=$("ovLic"); const st=P.st;
+    if(!st||st.pro){ if(ov) ov.remove(); return; }
+    if(ST.aba==="plano"){ if(ov) ov.remove(); return; }   /* deixa usar a tela Meu plano */
+    if(!ov){ ov=document.createElement("div"); ov.id="ovLic"; document.body.appendChild(ov); }
+    ov.style.cssText="position:fixed;inset:0;z-index:50;background:rgba(246,243,252,.97);display:flex;align-items:center;justify-content:center;padding:24px";
+    ov.innerHTML=`<div style="max-width:520px;width:100%;background:#fff;border:1px solid var(--grey2);border-radius:22px;padding:30px;box-shadow:0 20px 50px rgba(60,30,140,.15)">
+      <img src="${LOGO_IFG}" alt="iFix Go" style="height:32px">
+      <h1 style="font-size:26px;margin:16px 0 6px">${st.vencida?"Seu acesso venceu":"Ative o iFix Go Bancada"}</h1>
+      <p class="nota" style="margin:0 0 14px">${st.vencida?"O teste grátis ou a assinatura terminou. Assine o Plano Pro para voltar a usar, com a mesma chave.":"Use a chave que você recebeu no cadastro. Ainda não tem? Cadastre-se no site e teste 7 dias grátis."}</p>
+      ${st.msg&&!st.vencida?`<p class="nota" style="color:var(--ink)">${esc(st.msg)}</p>`:""}
+      <label style="display:block;font-size:14px;font-weight:600;margin-bottom:4px">Chave</label>
+      <div style="display:flex;gap:8px"><input id="ovChave" autocomplete="off" placeholder="IFG-XXXX-XXXX-XXXX-XXXX" style="flex:1;text-transform:uppercase;font:inherit;font-size:16px;padding:11px 13px;border:1px solid var(--grey2);border-radius:12px"><button class="btn" data-pl="ativaOv">Ativar</button></div>
+      ${P.erro?`<p class="mau" style="margin:10px 0 0">${esc(P.erro)}</p>`:""}
+      <div class="acoes" style="margin-top:16px">${st.vencida?`<button class="btn" data-url="https://www.ifixgo.com.br/bancada-app/#assinar">Assinar Plano Pro</button>`:`<button class="btn gh" data-url="https://www.ifixgo.com.br/bancada-app/#cadastro">Cadastrar e testar 7 dias grátis</button><button class="btn gh" data-url="https://www.ifixgo.com.br/bancada-app/#assinar">Assinar Plano Pro</button>`}${st.chave?`<button class="btn gh" data-pl="confirma">Conferir de novo</button>`:""}</div>
+      <p class="nota" style="margin-top:14px">Sem internet, uma licença já ativada continua funcionando por até 5 dias.</p></div>`;
+  }
+  const pintaOrig=window.pinta; window.pinta=function(f){ const r=pintaOrig.apply(this,arguments); try{ bloqueio(); }catch(e){} return r; };
   function tela(){
     if(!P.st){ if(!P.carregando) carrega(false); return `<div class="box vazio"><h2>Abrindo…</h2></div>`; }
     if(!P.loja) carregaLoja();
     const st=P.st, L=P.loja||{};
     const aviso=(P.erro?`<p class="mau" style="margin:10px 0 0">${esc(P.erro)}</p>`:"")+(P.msg?`<p class="nota" style="margin:10px 0 0">${esc(P.msg)}</p>`:"")+(st.msg&&!st.pro?`<p class="nota" style="margin:10px 0 0;color:var(--ink)">${esc(st.msg)}</p>`:"");
     const topo=st.pro
-      ?`<div class="box"><b style="font-size:17px">Plano Pro ativo</b>
+      ?`<div class="box"><b style="font-size:17px">${st.plano==="teste"?"Teste grátis ativo":"Plano Pro ativo"}</b>
          <div class="bl"><span style="color:var(--muted)">Válido até</span><b>${esc(dt(st.valido_ate))}</b></div>
          <div class="bl"><span style="color:var(--muted)">Chave</span><b>${esc(st.chave||"")}</b></div>
          <div class="bl"><span style="color:var(--muted)">Última confirmação</span><b>${esc(dt(st.conferido_em))}</b></div>
-         <p class="nota">A renovação é automática pelo Mercado Pago. Sem internet, o plano continua funcionando por até 5 dias.</p>
+         <p class="nota">${st.plano==="teste"?'Depois do teste, o programa só continua funcionando com o Plano Pro. <a href="#" data-url="https://www.ifixgo.com.br/bancada-app/#assinar">Assinar agora</a> mantém a mesma chave.':"A renovação é automática pelo Mercado Pago. Sem internet, o plano continua funcionando por até 5 dias."}</p>
          <div class="acoes" style="margin-top:10px"><button class="btn gh" data-pl="confirma">Confirmar agora</button><button class="btn gh" data-pl="sair">Remover a chave deste computador</button></div>${aviso}</div>`
-      :`<div class="box"><b style="font-size:17px">${st.chave?"Plano Pro":"Edição gratuita"}</b>
-         <p class="nota" style="margin-top:4px">O diagnóstico pelo cabo é grátis para sempre. O plano Pro coloca a logo da <b>sua loja</b> no programa e no relatório PDF que você entrega ao cliente, com nome, telefone e endereço.</p>
+      :`<div class="box"><b style="font-size:17px">${st.vencida?"Seu acesso venceu":"Ative sua licença"}</b>
+         <p class="nota" style="margin-top:4px">Para usar o programa, ative a chave do teste grátis de 7 dias ou do Plano Pro. O Plano Pro também coloca a logo da <b>sua loja</b> no programa e no relatório PDF.</p>
          <div class="form" style="grid-template-columns:1fr auto;margin-top:10px"><label>Chave do plano<input id="plChave" autocomplete="off" placeholder="IFG-XXXX-XXXX-XXXX-XXXX" value="" style="text-transform:uppercase"></label>
          <div style="display:flex;align-items:flex-end;gap:8px"><button class="btn" data-pl="ativa">Ativar</button></div></div>
-         <p class="nota">Cada chave funciona em 1 computador. Ainda não tem? <a href="#" data-url="https://www.ifixgo.com.br/bancada-app/#assinar">Assinar o plano Pro</a>.</p>
+         <p class="nota">Cada chave funciona em 1 computador. Ainda não tem? <a href="#" data-url="https://www.ifixgo.com.br/bancada-app/#cadastro">Cadastre-se e teste 7 dias grátis</a> ou <a href="#" data-url="https://www.ifixgo.com.br/bancada-app/#assinar">assine o Plano Pro</a>.</p>
          ${st.chave?`<div class="acoes" style="margin-top:6px"><button class="btn gh" data-pl="confirma">Tentar confirmar de novo</button><button class="btn gh" data-pl="sair">Remover a chave</button></div>`:""}${aviso}</div>`;
     const dis=st.pro?"":"disabled";
     const loja=`<div class="box" style="margin-top:12px"><b style="font-size:17px">Dados da sua loja no relatório</b>
-      <p class="nota" style="margin-top:4px">${st.pro?"A logo aparece no programa, no lugar da iFix Go, e no topo do relatório PDF junto com os outros dados.":"Disponível no plano Pro. Sem o plano, o programa e o relatório saem com a marca iFix Go."}</p>
+      <p class="nota" style="margin-top:4px">${st.pro?"A logo aparece no programa, no lugar da iFix Go, e no topo do relatório PDF junto com os outros dados.":"Disponível com a licença ativa."}</p>
       <div class="form" style="grid-template-columns:1fr 1fr;margin-top:10px">
         <label>Nome da loja<input id="ljNome" ${dis} maxlength="120" value="${esc(L.nome||"")}"></label>
         <label>Telefone / WhatsApp<input id="ljTel" ${dis} maxlength="120" value="${esc(L.telefone||"")}"></label>
@@ -1500,15 +1518,15 @@ document.addEventListener("click",async e=>{
       <div class="acoes" style="margin-top:10px"><button class="btn" data-pl="loja" ${dis}>Salvar dados da loja</button>${P.salvo?`<span class="nota">${esc(P.salvo)}</span>`:""}</div></div>`;
     return topo+loja;
   }
-  Object.assign(window.TELAS_EXTRA,{ plano:()=>`<h1>Meu plano</h1><p class="h1sub">Plano Pro: o programa e o relatório com a cara da sua loja.</p>`+tela() });
+  Object.assign(window.TELAS_EXTRA,{ plano:()=>`<h1>Meu plano</h1><p class="h1sub">Sua licença e os dados da sua loja no programa e no relatório.</p>`+tela() });
   function leLogo(){ const f=($("ljLogo")||{}).files; if(!f||!f[0]) return Promise.resolve(null);
     return new Promise((ok,er)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=er; r.readAsDataURL(f[0]); }); }
   document.addEventListener("click",async e=>{
     const b=e.target.closest("[data-pl]"); if(!b) return; const k=b.dataset.pl; P.erro=""; P.msg=""; P.salvo="";
-    if(k==="ativa"){ const c=(($("plChave")||{}).value||"").trim().toUpperCase(); if(!/^IFG(-[A-Z0-9]{4}){4}$/.test(c)){ P.erro="Confira a chave: ela tem o formato IFG-XXXX-XXXX-XXXX-XXXX."; rpp(); return; }
-      b.disabled=true; b.textContent="Conferindo…"; const r=await chama("licenca_ativar",c); if(r.ok){ P.st=r.dados; P.erro=r.dados.erro||""; if(r.dados.pro) P.msg="Plano ativado neste computador."; } else P.erro=r.msg; rodape(); marca(); rpp(); }
+    if(k==="ativa"||k==="ativaOv"){ const c=(($(k==="ativaOv"?"ovChave":"plChave")||{}).value||"").trim().toUpperCase(); if(!/^IFG(-[A-Z0-9]{4}){4}$/.test(c)){ P.erro="Confira a chave: ela tem o formato IFG-XXXX-XXXX-XXXX-XXXX."; bloqueio(); rpp(); return; }
+      b.disabled=true; b.textContent="Conferindo…"; const r=await chama("licenca_ativar",c); if(r.ok){ P.st=r.dados; P.erro=r.dados.erro||""; if(r.dados.pro) P.msg="Licença ativada neste computador."; } else P.erro=r.msg; rodape(); marca(); bloqueio(); rpp(); }
     else if(k==="confirma"){ b.disabled=true; b.textContent="Conferindo…"; carrega(true); }
-    else if(k==="sair"){ if(!confirm("Remover a chave deste computador? Para usar em outro computador, peça à iFix Go para liberar a troca.")) return; const r=await chama("licenca_sair"); if(r.ok) P.st=r.dados; rodape(); marca(); rpp(); }
+    else if(k==="sair"){ if(!confirm("Remover a chave deste computador? Para usar em outro computador, peça à iFix Go para liberar a troca.")) return; const r=await chama("licenca_sair"); if(r.ok) P.st=r.dados; rodape(); marca(); bloqueio(); rpp(); }
     else if(k==="loja"||k==="semlogo"){ let logo=null; try{ logo=k==="semlogo"?"":await leLogo(); }catch(x){ P.erro="Não consegui ler a imagem."; rpp(); return; }
       const d={nome:$("ljNome").value,telefone:$("ljTel").value,endereco:$("ljEnd").value,site:$("ljSite").value,garantia:$("ljGar").value};
       if(logo!==null) d.logo_b64=logo;

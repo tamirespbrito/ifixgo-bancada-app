@@ -54,6 +54,7 @@ async function sincroniza(pre: any) {
     const atual = lic.valido_ate ? new Date(lic.valido_ate) : new Date(0);
     upd.valido_ate = (ate > atual ? ate : atual).toISOString();
     if (lic.status !== "bloqueada") upd.status = "ativa";
+    upd.plano = "mensal";
   } else if (pre.status === "cancelled") {
     if (lic.status !== "bloqueada") upd.status = "cancelada";
   }

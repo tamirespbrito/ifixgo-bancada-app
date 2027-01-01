@@ -1,5 +1,5 @@
 // iFix Go Bancada · Edge Function "licenca"
-// Ações (POST JSON): validar | assinar | retorno | preco
+// Ações (POST JSON): cadastro | validar | assinar | retorno | preco
 // Segredos no Supabase > Edge Functions > Secrets:
 //   LICENCA_CHAVE_PRIVADA  (semente Ed25519 em base64, gerada no Mac do administrador)
 //   MP_ACCESS_TOKEN        (Mercado Pago > Suas integrações > Credenciais de produção > Access Token)
@@ -15,6 +15,7 @@ const CORS = {
 };
 const SITE = "https://www.ifixgo.com.br";
 const TOLERANCIA_DIAS = 3; // depois da data da próxima cobrança, antes de vencer
+const DIAS_TESTE = 7;
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -71,6 +72,7 @@ export async function sincroniza(pre: any) {
     const atual = lic.valido_ate ? new Date(lic.valido_ate) : new Date(0);
     upd.valido_ate = (ate > atual ? ate : atual).toISOString();
     if (lic.status !== "bloqueada") upd.status = "ativa";
+    upd.plano = "mensal";
   } else if (pre.status === "cancelled") {
     if (lic.status !== "bloqueada") upd.status = "cancelada"; // vale até valido_ate, depois expira
   }
@@ -98,6 +100,32 @@ Deno.serve(async (req) => {
       return resp({ ok: true, ...c });
     }
 
+    if (b.acao === "cadastro") {
+      const email = String(b.email || "").trim().toLowerCase();
+      const nome = String(b.nome || "").trim().slice(0, 80);
+      const loja = String(b.loja || "").trim().slice(0, 80);
+      const whatsapp = String(b.whatsapp || "").replace(/[^\d+]/g, "").slice(0, 20);
+      const cidade = String(b.cidade || "").trim().slice(0, 80);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) return erro("E-mail inválido.");
+      if (nome.length < 2) return erro("Coloque seu nome.");
+      if (loja.length < 2) return erro("Coloque o nome da loja.");
+      if (whatsapp.replace(/\D/g, "").length < 10) return erro("Coloque o WhatsApp com DDD.");
+      if (cidade.length < 2) return erro("Coloque a cidade.");
+      const { data: ja } = await sb.from("licencas").select("id").ilike("email", email).limit(1);
+      if (ja && ja.length) {
+        return erro("Este e-mail já tem cadastro. Use a chave que recebeu no cadastro ou fale com a iFix Go pelo WhatsApp.", 409);
+      }
+      const ate = new Date(Date.now() + DIAS_TESTE * 864e5).toISOString();
+      const { data: l, error } = await sb.from("licencas")
+        .insert({ email, nome, loja, whatsapp, cidade, plano: "teste", status: "ativa", valido_ate: ate, obs: "Cadastro no site (teste grátis)" })
+        .select("chave,valido_ate").single();
+      if (error) {
+        if (String(error.message || "").includes("duplicate")) return erro("Este e-mail já tem cadastro.", 409);
+        throw error;
+      }
+      return resp({ ok: true, chave: l.chave, valido_ate: l.valido_ate, dias: DIAS_TESTE });
+    }
+
     if (b.acao === "validar") {
       const chave = String(b.chave || "").toUpperCase().replace(/\s+/g, "");
       const maquina = String(b.maquina || "");
@@ -107,6 +135,10 @@ Deno.serve(async (req) => {
       if (!l) return erro("Chave não encontrada.", 404);
       if (l.status === "bloqueada") return erro("Esta chave foi bloqueada. Fale com a iFix Go.", 403);
       const agora = new Date().toISOString();
+      if (!l.maquina && l.plano === "teste") {
+        const { data: outro } = await sb.from("licencas").select("id").eq("maquina", maquina).eq("plano", "teste").neq("id", l.id).limit(1);
+        if (outro && outro.length) return erro("Este computador já usou o teste grátis. Assine o Plano Pro para continuar.", 403);
+      }
       if (!l.maquina) {
         await sb.from("licencas").update({ maquina, maquina_nome: String(b.nome_maquina || "").slice(0, 80), ativada_em: agora }).eq("id", l.id);
         await sb.from("licenca_eventos").insert({ licenca: l.id, tipo: "ativada", dados: { nome: b.nome_maquina } });
@@ -129,9 +161,15 @@ Deno.serve(async (req) => {
       const { count } = await sb.from("licencas").select("id", { count: "exact", head: true })
         .eq("email", email).eq("status", "pendente").gte("criado_em", umaHora);
       if ((count || 0) >= 5) return erro("Muitas tentativas. Tente de novo em uma hora.", 429);
-      const { data: l, error } = await sb.from("licencas")
-        .insert({ email, nome: String(b.nome || "").slice(0, 80) || null }).select().single();
-      if (error) throw error;
+      // quem já tem cadastro (teste) continua com a mesma chave depois de assinar
+      const { data: existentes } = await sb.from("licencas").select("*").ilike("email", email)
+        .neq("status", "bloqueada").order("criado_em", { ascending: false }).limit(1);
+      let l = existentes && existentes[0];
+      if (!l) {
+        const r = await sb.from("licencas").insert({ email, nome: String(b.nome || "").slice(0, 80) || null }).select().single();
+        if (r.error) throw r.error;
+        l = r.data;
+      }
       const pre = await mp("/preapproval", {
         method: "POST",
         body: JSON.stringify({

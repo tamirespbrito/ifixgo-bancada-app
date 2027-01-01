@@ -24,7 +24,7 @@ import relatorio
 import imeiinfo
 import licenca
 
-VERSAO = "1.9.1"
+VERSAO = "2.0.0"
 LOJA_APPLE_DEVICES = "ms-windows-store://pdp/?productid=9NP83LWLPZ9K"
 
 
@@ -537,6 +537,25 @@ class Api:
                 json.dump(lst[-3000:], f, ensure_ascii=False)
             return lst
         return _resp(faz)
+
+
+# Edição pública: sem licença válida (teste de 7 dias ou Plano Pro), só as funções de ativação respondem.
+LIBERADAS = {"versao", "licenca_estado", "licenca_ativar", "licenca_sair", "loja_cfg", "abrir_url", "temp_ambiente"}
+
+
+def _exige_licenca(nome, fn):
+    def envolta(self, *a, **k):
+        if not licenca.estado().get("pro"):
+            return {"ok": False, "msg": "Ative sua licença em Meu plano para usar o programa.", "codigo": "licenca"}
+        return fn(self, *a, **k)
+    envolta.__name__ = nome
+    return envolta
+
+
+if EDICAO == "publica":
+    for _n in [n for n in vars(Api) if not n.startswith("_") and callable(vars(Api)[n])]:
+        if _n not in LIBERADAS:
+            setattr(Api, _n, _exige_licenca(_n, vars(Api)[_n]))
 
 
 def main():
